@@ -26,7 +26,7 @@ type ReportColumn struct {
 }
 
 type ReportRow struct {
-	NoteID      uint              `json:"noteId"`
+	NoteID      uint               `json:"noteId"`
 	Values      map[string]*string `json:"values"`
 	Unavailable map[string]string  `json:"unavailable,omitempty"`
 	BaseUnits   []QuantityBucket   `json:"baseUnits,omitempty"`
@@ -138,7 +138,7 @@ func BuildProjection(lines []ReconciliationLine, query req.ReconciliationQuery, 
 		return ReportProjection{}, sortErr
 	}
 	page := query.PageQuery.WithDefaults()
-	result := ReportProjection{List: rows, Page: page.Page, PageSize: page.PageSize, Total: int64(len(rows)), Columns: columnIDs(columns), Summary: summary(matched, columns), Warnings: []string{"按所选单据状态统计未删除送货单，客户名称采用当前资料，其余业务数据沿用单据快照", "导出、打印按执行时数据重新生成完整结果"}}
+	result := ReportProjection{List: rows, Page: page.Page, PageSize: page.PageSize, Total: int64(len(rows)), Columns: columnIDs(columns), Summary: summary(matched, columns), Warnings: []string{}}
 	if paginate {
 		result.List = pageRows(rows, page.Page, page.PageSize)
 	}

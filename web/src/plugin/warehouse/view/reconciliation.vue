@@ -132,7 +132,6 @@
           <template #empty><el-empty :description="queryError ? '查询失败，请检查条件后重试' : '无符合所选条件的数据'" /></template>
         </el-table>
         <div class="results-footer">
-          <span v-if="lastQuery">汇总行统计全部查询结果，不受分页影响；数量与基本数量按服务端精度累计</span>
           <el-pagination
             v-model:current-page="page"
             v-model:page-size="pageSize"

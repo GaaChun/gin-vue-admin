@@ -107,7 +107,7 @@ jobs:
           node-version: ${{ matrix.node-version }}
       - name: Build-Node
         run: |
-          cd web/ && yarn install && yarn run build
+          cd web/ && corepack pnpm install && corepack pnpm run build
       - name: Use Go ${{ matrix.go-version }}
         uses: actions/setup-go@v5
         with:
@@ -216,7 +216,7 @@ jobs:
           node-version: ${{ matrix.node-version }}
       - name: Build-Node
         run: |
-          cd web/ && yarn install && yarn run build
+          cd web/ && corepack pnpm install && corepack pnpm run build
       - name: Use Go ${{ matrix.go-version }}
         uses: actions/setup-go@v5
         with:
@@ -259,11 +259,11 @@ jobs:
       - name: Sed Config
         shell: bash
         run: |
-          sed  -i 56c"\        && yarn install && yarn build" Makefile
+          sed  -i 56c"\        && corepack pnpm install && corepack pnpm run build" Makefile
           make image TAGS_OPT="latest"
           sed -i 's#./entrypoint.sh"#./entrypoint.sh","actions"#g' deploy/docker/Dockerfile
           sed -i "s#COPY build/ /usr/share/nginx/html/#COPY . /opt/gva#g" deploy/docker/Dockerfile
-          sed -i 16c"\    && cd /opt/gva/server/ && go mod tidy && cd /opt/gva/web/ && yarn" deploy/docker/Dockerfile
+          sed -i 16c"\    && cd /opt/gva/server/ && go mod tidy && cd /opt/gva/web/ && pnpm" deploy/docker/Dockerfile
           sed -i "s#open: true#open: false#g" web/vite.config.js
           make images TAGS_OPT="latest"
           docker push registry.cn-hangzhou.aliyuncs.com/gva/gin-vue-admin:latest

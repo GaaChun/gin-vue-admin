@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   showError: vi.fn(),
   push: vi.fn(),
   routeQuery: { whDelivery: '1', whId: '10' },
+  currentRoute: null,
   userStore: null
 }))
 vi.mock('element-plus', () => ({
@@ -19,7 +20,7 @@ vi.mock('element-plus', () => ({
 }))
 vi.mock('vue-router', () => ({
   useRoute: () => ({ name: 'warehouseDelivery', query: mocks.routeQuery }),
-  useRouter: () => ({ push: mocks.push })
+  useRouter: () => ({ push: mocks.push, currentRoute: mocks.currentRoute })
 }))
 vi.mock('../api/common', () => ({
   request: mocks.request,
@@ -38,6 +39,7 @@ let wrapper
 beforeEach(() => {
   sessionStorage.clear()
   mocks.userStore = reactive({ userInfo: { ID: 1, originSetting: {} }, ResetUserInfo: vi.fn() })
+  mocks.currentRoute = ref({ name: 'warehouseDelivery', query: mocks.routeQuery })
 })
 afterEach(() => {
   wrapper?.unmount()
@@ -208,8 +210,7 @@ it('searches the delivery customer by name, mnemonic, and code', async () => {
     }
   })
   await flushPromises()
-  expect(wrapper.find('.delivery-detail-page el-date-picker').attributes('type')).toBe('date')
-  const input = wrapper.find('.brand-select .select-search')
+  const input = wrapper.find('.delivery-detail-page .brand-select .select-search')
   for (const query of ['食品', 'shipin', 'KH-01']) {
     await input.setValue(query)
     await flushPromises()
@@ -416,7 +417,6 @@ it('sorts displayed detail rows without changing their submitted order and uses 
   expect(wrapper.find('.delivery-detail-footer').text()).toContain('上一张')
   expect(wrapper.find('.delivery-detail-footer').text()).toContain('下一张')
   expect(wrapper.find('.delivery-detail-footer').text()).not.toContain('返回列表')
-  expect(wrapper.find('.delivery-detail-footer').text()).not.toContain('复制单据')
   state.notes = [
     { id: 9, version: 1, number: 'A' },
     { id: 10, version: 1, number: 'B' },
@@ -670,6 +670,38 @@ it('batch deletes only drafts with versions and refreshes after partial success'
   expect(ElMessage.warning).toHaveBeenCalledWith('已删除 1 张，其余未完成；请刷新后重试')
   expect(state.selectedNotes).toEqual([])
   expect(mocks.request.mock.calls.at(-1)[0].url).toBe('/warehouse/delivery/list')
+})
+
+it('submits every delivery search field with inclusive Shanghai calendar dates', async () => {
+  const state = await mountEditableDelivery()
+  Object.assign(state.filters, {
+    number: '  202610  ', dates: ['2026-10-01', '2026-10-31'],
+    brandId: 2, materialIds: [7, 9], status: 'reReviewed',
+    department: '  配送  ', detailRemark: '  急送  ',
+    createdBy: '  创建人  ', updatedBy: '  修改人  ', reviewedBy: '  审核人  ',
+    createdAt: ['2026-10-01', '2026-10-02'],
+    updatedAt: ['2026-10-03', '2026-10-04'],
+    reviewedAt: ['2026-10-05', '2026-10-06']
+  })
+  state.search()
+  await flushPromises()
+  const { params } = mocks.request.mock.calls.map(([request]) => request).filter(request => request.url.endsWith('/list')).at(-1)
+  expect(params).toEqual({
+    page: 1, pageSize: 20, number: '202610',
+    deliveredFrom: '2026-10-01T00:00:00+08:00', deliveredTo: '2026-10-31T16:00:00.000Z',
+    brandId: 2, materialIds: '7,9', status: 'reReviewed', department: '配送', detailRemark: '急送',
+    createdBy: '创建人', updatedBy: '修改人', reviewedBy: '审核人',
+    createdFrom: '2026-10-01T00:00:00+08:00', createdTo: '2026-10-02T16:00:00.000Z',
+    updatedFrom: '2026-10-03T00:00:00+08:00', updatedTo: '2026-10-04T16:00:00.000Z',
+    reviewedFrom: '2026-10-05T00:00:00+08:00', reviewedTo: '2026-10-06T16:00:00.000Z'
+  })
+
+  Object.assign(state.filters, { dates: null, createdAt: [], updatedAt: null, reviewedAt: [] })
+  await state.loadList()
+  const cleared = mocks.request.mock.calls.at(-1)[0].params
+  for (const field of ['deliveredFrom', 'deliveredTo', 'createdFrom', 'createdTo', 'updatedFrom', 'updatedTo', 'reviewedFrom', 'reviewedTo']) {
+    expect(cleared).not.toHaveProperty(field)
+  }
 })
 
 it('submits fuzzy audit-name filters and inclusive audit-time date ranges', async () => {
@@ -1173,4 +1205,84 @@ it('removes an existing draft when all edits are intentionally reverted to the s
   state = await remountDelivery()
   expect(state.form.department).toBe('')
   expect(state.dirty).toBe(false)
+})
+
+it('saves a completed changed line once and retains the next editing row', async () => {
+  const state = await mountEditableDelivery()
+  const [first, second] = state.rows
+  await state.focusCell(first, 'quantity')
+  state.inputNumber(first, 'quantity', '6')
+  const cell = document.createElement('span')
+  cell.className = 'editable-cell'
+  state.handleEditorPointerDown({ target: cell })
+  await flushPromises()
+  expect(state.activeRowKey).toBe(first.rowKey)
+  expect(state.saving).toBe(false)
+  await state.focusCell(second, 'quantity')
+  await flushPromises()
+  const updates = mocks.request.mock.calls.map(([request]) => request).filter(request => request.url.endsWith('/update'))
+  expect(updates).toHaveLength(1)
+  expect(updates[0].data.details[0].quantity).toBe('6')
+  expect(state.rows[1]).toBe(second)
+  expect(state.activeRowKey).toBe(second.rowKey)
+  expect(state.note.version).toBe(4)
+  expect(state.dirty).toBe(false)
+  await state.focusCell(first, 'quantity')
+  await flushPromises()
+  expect(mocks.request.mock.calls.filter(([request]) => request.url.endsWith('/update'))).toHaveLength(1)
+})
+
+it('retains dirty row data and its draft when line autosave fails', async () => {
+  const state = await mountEditableDelivery()
+  const backend = mocks.request.getMockImplementation()
+  mocks.request.mockImplementation(request => request.url.endsWith('/update')
+    ? Promise.reject(new Error('保存失败'))
+    : backend(request))
+  const [first, second] = state.rows
+  await state.focusCell(first, 'quantity')
+  state.inputNumber(first, 'quantity', '8')
+  await state.focusCell(second, 'quantity')
+  await flushPromises()
+  expect(state.rows[0].quantity).toBe('8')
+  expect(state.note.version).toBe(3)
+  expect(state.dirty).toBe(true)
+  expect(JSON.parse(sessionStorage.getItem('warehouse.delivery.1.draft.10')).rows[0].quantity).toBe('8')
+})
+
+it.each(['quantity', 'unitPrice', 'amount'])('filters forbidden characters and extra decimal points from %s', async field => {
+  const state = await mountEditableDelivery()
+  const row = state.rows[0]
+  state.inputNumber(row, field, 'a-1.2.3e+中')
+  expect(row[field]).toBe('1.23')
+  state.inputNumber(row, field, '.5')
+  state.commitNumber(row, field)
+  expect(row[field]).toBe('0.5')
+})
+
+it.each(['draft', 'reviewed', 'reReviewed'])('allows copying a %s document without changing the source', async status => {
+  const state = await mountEditableDelivery(status)
+  const original = JSON.stringify(state.rows)
+  await state.copyDocument()
+  const draft = JSON.parse(sessionStorage.getItem('warehouse.delivery.1.draft.new'))
+  expect(draft.rows.map(row => row.quantity)).toEqual(['0', '0'])
+  expect(JSON.stringify(state.rows)).toBe(original)
+  expect(mocks.push).toHaveBeenCalledWith(expect.objectContaining({ query: expect.objectContaining({ whNew: '1' }) }))
+})
+
+it('creates a new document on line completion and carries the next blank row to its saved tab', async () => {
+  const state = await mountEditableDelivery()
+  state.note = {}
+  state.reservation.token = 'reserved-new'
+  state.rows.splice(1)
+  await state.focusCell(state.rows[0], 'quantity')
+  state.inputNumber(state.rows[0], 'quantity', '9')
+  state.addBlankRow()
+  await flushPromises()
+  expect(state.note.id).toBe(20)
+  expect(mocks.push).toHaveBeenCalledWith(expect.objectContaining({ query: { whDelivery: '1', whId: '20' } }))
+  const draft = JSON.parse(sessionStorage.getItem('warehouse.delivery.1.draft.20'))
+  expect(draft.rows[0].quantity).toBe('9')
+  expect(draft.rows[0].id).toBe(1)
+  expect(draft.rows[1].materialId).toBeUndefined()
+  expect(draft.focusRow).toBe(1)
 })

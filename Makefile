@@ -51,7 +51,7 @@ build-local:
 #本地环境打包前端
 build-web-local:
 	@cd web/ && if [ -d "dist" ];then rm -rf dist; else echo "OK!"; fi \
-	&& yarn config set registry http://mirrors.cloud.tencent.com/npm/ && yarn install && yarn build \
+	&& corepack pnpm config set registry https://mirrors.cloud.tencent.com/npm/ && corepack pnpm install && corepack pnpm run build \
 	&& mkdir -p ../output && (cd dist && tar -zc ./* -f dist.tar.gz && mv dist.tar.gz ../../output/)
 
 #本地环境打包后端

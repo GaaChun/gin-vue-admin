@@ -10,7 +10,7 @@ fi
 redis-server &
 if [ "$1" = "actions" ]; then
     cd /opt/gva/server && go run main.go &
-    cd /opt/gva/web/ && yarn serve &
+    cd /opt/gva/web/ && pnpm run serve &
 else 
     /usr/sbin/nginx &
     cd /usr/share/nginx/html/ && ./server &

@@ -52,3 +52,17 @@ func TestDeliveryAuditFilterBindings(t *testing.T) {
 		t.Fatalf("time filters were not bound: %#v", query)
 	}
 }
+
+func TestDeliverySearchFilterBindings(t *testing.T) {
+	var query DeliveryListQuery
+	request := httptest.NewRequest("GET", "/warehouse/delivery/list?number=202610&brandId=2&materialIds=7,9&department=dispatch&status=reReviewed&detailRemark=urgent&deliveredFrom=2026-10-01T00:00:00%2B08:00&deliveredTo=2026-10-31T16:00:00.000Z", nil)
+	if err := binding.Query.Bind(request, &query); err != nil {
+		t.Fatal(err)
+	}
+	if query.Number != "202610" || query.BrandID == nil || *query.BrandID != 2 || query.MaterialIDs != "7,9" || query.Department != "dispatch" || query.Status != "reReviewed" || query.DetailRemark != "urgent" {
+		t.Fatalf("search filters=%#v", query)
+	}
+	if query.DeliveredFrom == nil || query.DeliveredTo == nil || query.DeliveredTo.Sub(*query.DeliveredFrom).Hours() != 31*24 {
+		t.Fatalf("delivery date filters=%#v", query)
+	}
+}

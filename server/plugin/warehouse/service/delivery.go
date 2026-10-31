@@ -266,8 +266,8 @@ func (s *DeliveryService) List(ctx context.Context, query req.DeliveryListQuery)
 	if query.BrandID != nil {
 		db = db.Where("brand_id = ?", *query.BrandID)
 	}
-	if query.Department != "" {
-		db = db.Where("department = ?", query.Department)
+	if keyword := strings.TrimSpace(query.Department); keyword != "" {
+		db = db.Where("department LIKE ?", "%"+keyword+"%")
 	}
 	if query.Status != "" {
 		db = db.Where("status = ?", query.Status)

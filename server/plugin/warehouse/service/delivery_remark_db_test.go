@@ -153,3 +153,57 @@ func TestPersistedDeliveryListFiltersAuditNamesAndTimes(t *testing.T) {
 	check("updated time range", req.DeliveryListQuery{UpdatedFrom: parseTime(start), UpdatedTo: parseTime(middle)}, third.Note.ID)
 	check("review time range", req.DeliveryListQuery{ReviewedFrom: parseTime(middle), ReviewedTo: parseTime(end)}, third.Note.ID)
 }
+
+func TestPersistedDeliveryListFiltersDeliveryDatesAndDepartmentKeyword(t *testing.T) {
+	db, s := persistedDeliveryFixture(t)
+	ctx := context.Background()
+	parseTime := func(value string) *time.Time {
+		t.Helper()
+		parsed, err := time.Parse(time.RFC3339Nano, value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return &parsed
+	}
+	first := createPersistedDelivery(t, s, false, "1", "2")
+	last := createPersistedDelivery(t, s, false, "1", "2")
+	next := createPersistedDelivery(t, s, false, "1", "2")
+	for _, item := range []struct {
+		id        uint
+		delivered string
+	}{
+		{first.Note.ID, "2026-10-01T00:00:00+08:00"},
+		{last.Note.ID, "2026-10-31T23:59:59.999999+08:00"},
+		{next.Note.ID, "2026-11-01T00:00:00+08:00"},
+	} {
+		if err := db.Model(&model.DeliveryNote{}).Where("id = ?", item.id).Updates(map[string]interface{}{
+			"delivered_at": *parseTime(item.delivered), "department": "北区配送一部",
+		}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	brandID := uint(1)
+	query := req.DeliveryListQuery{
+		DeliveredFrom: parseTime("2026-10-01T00:00:00+08:00"),
+		DeliveredTo:   parseTime("2026-11-01T00:00:00+08:00"),
+		Department:    " 配送 ", BrandID: &brandID, MaterialIDs: "1,999", Status: "draft",
+	}
+	page, err := s.List(ctx, query)
+	if err != nil || page.Total != 2 || len(page.List) != 2 || page.List[0].ID != last.Note.ID || page.List[1].ID != first.Note.ID {
+		t.Fatalf("inclusive delivery days and combined filters: page=%#v err=%v", page, err)
+	}
+	for name, excluded := range map[string]req.DeliveryListQuery{
+		"department":               {Department: "不存在"},
+		"customer":                 {BrandID: new(uint)},
+		"material":                 {MaterialIDs: "999"},
+		"status":                   {Status: "reviewed"},
+		"parameterized department": {Department: "配送' OR 1=1 --"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			page, err := s.List(ctx, excluded)
+			if err != nil || page.Total != 0 || len(page.List) != 0 {
+				t.Fatalf("page=%#v err=%v", page, err)
+			}
+		})
+	}
+}

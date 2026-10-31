@@ -208,7 +208,8 @@
       if (to.name === 'Login' || to.name === 'Reload') {
         return
       }
-      if (isCreatedEditorRoute(previousRoute, to)) {
+      // Returning to an open document is a tab switch, not a draft being saved.
+      if (!historys.value.some(item => isSame(item, to)) && isCreatedEditorRoute(previousRoute, to)) {
         historys.value = historys.value.filter(item => !isSame(item, previousRoute))
       }
       previousRoute = snapshotRoute(to)

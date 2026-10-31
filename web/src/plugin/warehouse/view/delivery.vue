@@ -128,7 +128,7 @@
               </template>
               <template v-else-if="['quantity', 'unitPrice', 'amount'].includes(column.key)">
                 <span v-if="readonly || activeRowKey !== row.rowKey" class="editable-cell" @click.stop="activateCell(row, column.key)">{{ column.key === 'amount' ? rowAmount(row) : row[column.key] }}</span>
-                <el-input v-else :ref="(element) => setCellRef(row, column.key, element)" v-model="row[column.key]" :disabled="!canEdit" inputmode="decimal" @focus="selectInputText" @input="clearFieldError(row, column.key)" @blur="commitNumber(row, column.key)" @compositionstart="row.composing = true" @compositionend="row.composing = false" @keydown="cellKeydown($event, row, column.key)" />
+                <el-input v-else :ref="(element) => setCellRef(row, column.key, element)" :model-value="row[column.key]" :disabled="!canEdit" inputmode="decimal" @focus="selectInputText" @update:model-value="value => inputNumber(row, column.key, value)" @blur="commitNumber(row, column.key)" @compositionstart="row.composing = true" @compositionend="row.composing = false" @keydown="cellKeydown($event, row, column.key)" />
                 <div v-if="row.errors[column.key]" class="cell-error">{{ row.errors[column.key] }}</div>
               </template>
               <template v-else-if="column.key === 'remark'">
@@ -148,7 +148,7 @@
       <footer class="delivery-detail-footer">
         <div class="delivery-detail-navigation">
           <el-button :disabled="!idOf(note) || editorLoading || saving || actionLoading || rowsLoading" @click="reloadEditor">刷新</el-button>
-          <el-button v-if="idOf(note) && readonly" :disabled="editorLoading || saving || actionLoading || rowsLoading || reserving" @click="copyDocument">复制单据</el-button>
+          <el-button v-if="idOf(note)" :disabled="editorLoading || saving || actionLoading || rowsLoading || reserving" @click="copyDocument">复制单据</el-button>
           <el-button type="primary" :disabled="!optionsReady || editorLoading || saving || actionLoading || rowsLoading || reserving" @click="openNew">新增</el-button>
           <el-button :disabled="!canNavigatePrevious" @click="navigateDocument(-1)">上一张</el-button>
           <el-button :disabled="!canNavigateNext" @click="navigateDocument(1)">下一张</el-button>
@@ -651,7 +651,7 @@ async function loadList() {
   listLoading.value = true
   listError.value = ''
   const params = { page: page.value, pageSize: pageSize.value, number: filters.number.trim() || undefined, brandId: filters.brandId || undefined, materialIds: filters.materialIds.length ? filters.materialIds.join(',') : undefined, status: filters.status || undefined, department: filters.department.trim() || undefined, detailRemark: filters.detailRemark.trim() || undefined, createdBy: filters.createdBy.trim() || undefined, updatedBy: filters.updatedBy.trim() || undefined, reviewedBy: filters.reviewedBy.trim() || undefined, ...(sortBy.value ? { sortBy: sortBy.value, sortOrder: sortOrder.value } : {}) }
-  for (const [field, from, to] of [['createdAt', 'createdFrom', 'createdTo'], ['updatedAt', 'updatedFrom', 'updatedTo'], ['reviewedAt', 'reviewedFrom', 'reviewedTo']]) {
+  for (const [field, from, to] of [['dates', 'deliveredFrom', 'deliveredTo'], ['createdAt', 'createdFrom', 'createdTo'], ['updatedAt', 'updatedFrom', 'updatedTo'], ['reviewedAt', 'reviewedFrom', 'reviewedTo']]) {
     if (filters[field]?.length === 2) {
       params[from] = `${filters[field][0]}T00:00:00+08:00`
       params[to] = new Date(new Date(`${filters[field][1]}T00:00:00+08:00`).getTime() + 86400000).toISOString()
@@ -692,7 +692,7 @@ async function openNew() {
   return enterDetail(null)
 }
 async function copyDocument() {
-  if (!idOf(note.value) || !readonly.value || editorLoading.value || saving.value || actionLoading.value || rowsLoading.value || reserving.value) return
+  if (!idOf(note.value) || editorLoading.value || saving.value || actionLoading.value || rowsLoading.value || reserving.value) return
   if (dirty.value && !(await confirm('复制将使用当前页面内容；原单未保存的修改不会写回。确定继续？', '复制单据'))) return
   const copiedRows = rows.value.filter((row) => !isEmptyRow(row)).map((row) => ({
     ...emptyRow(),
@@ -744,6 +744,9 @@ function restoreEditorDraft(draft, isNew = false) {
   detailSortBy.value = draft.detailSortBy || ''
   detailSortOrder.value = draft.detailSortOrder || ''
   lineCategoryId.value = draft.lineCategoryId
+  if (draft.focusRow != null && rows.value[draft.focusRow]) {
+    nextTick(() => focusCell(rows.value[draft.focusRow], draft.focusField || 'material'))
+  }
 }
 function persistEditorDraft() {
   if (closedByTab || !viewActive || !editorReady || !editorOpen.value || editorLoading.value || saving.value || !stateAccount) return
@@ -988,7 +991,7 @@ function dropRow(target, position = 'before') {
 }
 function handleEditorPointerDown(event) {
   if (!activeRowKey.value) return
-  if (event.target?.closest?.('.delivery-editing-row, .el-select-dropdown, .el-autocomplete-suggestion')) return
+  if (event.target?.closest?.('.delivery-editing-row, .editable-cell, .el-select-dropdown, .el-autocomplete-suggestion, .delivery-detail-footer, .editor-tools')) return
   activeRowKey.value = ''
 }
 async function removeSelectedRows() {
@@ -1006,8 +1009,10 @@ function setCellRef(row, field, element) {
   if (element) cellRefs.set(key, element)
   else cellRefs.delete(key)
 }
+let activeCellField = 'material'
 async function focusCell(row, field) {
   activeRowKey.value = row.rowKey
+  activeCellField = field
   await nextTick()
   cellRefs.get(`${row.rowKey}:${field}`)?.focus?.()
 }
@@ -1091,6 +1096,12 @@ function rowAmount(row) {
 }
 function compactAmount(value) {
   return value == null ? value : trimDecimal(value)
+}
+function inputNumber(row, field, value) {
+  const text = String(value).replace(/[^\d.]/g, '')
+  const point = text.indexOf('.')
+  row[field] = point < 0 ? text : text.slice(0, point + 1) + text.slice(point + 1).replace(/\./g, '')
+  clearFieldError(row, field)
 }
 function clearFieldError(row, field) {
   delete row.errors[field]
@@ -1189,7 +1200,7 @@ function reportEditorError(error) {
   }
   showError(error)
 }
-async function save(continueNew = false, review = false, forClose = false) {
+async function save(continueNew = false, review = false, forClose = false, automatic = false) {
   if (!canEdit.value || (!idOf(note.value) && !reservation.token)) return false
   if (!form.brandId || !form.deliveredAt) { ElMessage.error('请选择客户和送货日期'); return false }
   const details = validatedDetails()
@@ -1218,17 +1229,38 @@ async function save(continueNew = false, review = false, forClose = false) {
       const savedNote = saved?.note ?? saved?.Note
       const savedId = id || idOf(savedNote)
       editorDocument = String(savedId)
-      await readAggregate(saved)
+      if (automatic) {
+        note.value = savedNote
+        const details = saved.details ?? saved.Details
+        rows.value.filter(row => !isEmptyRow(row)).forEach((row, index) => { row.id = idOf(details[index]) })
+        savedSignature.value = signature()
+        conflictMessage.value = ''
+      } else await readAggregate(saved)
       if (!id && !forClose) {
         const query = { ...route.query, whDelivery: '1', whId: String(savedId) }
         delete query.whNew
+        if (automatic) writeSession(`draft.${savedId}`, {
+          note: { ...note.value }, form: { ...form }, rows: rows.value,
+          savedSignature: savedSignature.value, detailSortBy: detailSortBy.value,
+          detailSortOrder: detailSortOrder.value, lineCategoryId: lineCategoryId.value,
+          focusRow: rows.value.findIndex(row => row.rowKey === activeRowKey.value), focusField: activeCellField
+        })
         await router.push({ name: route.name, query })
       }
     }
-    ElMessage.success(review ? '送货单保存并审核成功' : continueNew ? '保存成功，可继续新增送货单' : '送货单保存成功')
+    if (!automatic) ElMessage.success(review ? '送货单保存并审核成功' : continueNew ? '保存成功，可继续新增送货单' : '送货单保存成功')
     if (!forClose) await loadList()
     return true
-  } catch (error) { if (actor === accountKey()) reportEditorError(error); return false } finally { if (actor === accountKey()) saving.value = false }
+  } catch (error) { if (actor === accountKey()) reportEditorError(error); return false } finally {
+    if (actor === accountKey()) {
+      saving.value = false
+      if (automatic) {
+        if (dirty.value) persistEditorDraft()
+        const active = rows.value.find(row => row.rowKey === activeRowKey.value)
+        if (active && currentView()) await focusCell(active, activeCellField)
+      }
+    }
+  }
 }
 async function transition(row, action, opinion) {
   if (actionLoading.value || batchLoading.value) return
@@ -1304,6 +1336,15 @@ const unregisterTabClose = registerTabClose(route, {
 sessionStorage.removeItem(sessionKey('listState'))
 restoreListState()
 watch(() => displaySettings.value.filters, clearHiddenFilters, { deep: true })
+watch(activeRowKey, async (key, previous) => {
+  if (!previous || key === previous || !currentView() || !editorReady || !canEdit.value || !dirty.value || conflictMessage.value) return
+  const row = rows.value.find(item => item.rowKey === previous)
+  if (!row || isEmptyRow(row) || !row.materialId || !row.materialUnitId) return
+  for (const field of ['quantity', 'unitPrice', 'amount']) commitNumber(row, field)
+  const populated = rows.value.filter(item => !isEmptyRow(item))
+  if (!form.brandId || !form.deliveredAt || populated.some(item => !item.materialId || !item.materialUnitId || ['quantity', 'unitPrice', ...(item.amountEdited ? ['amount'] : [])].some(field => decimalError(item[field], field)))) return
+  await save(false, false, false, true)
+})
 watch([form, rows, reservation, detailSortBy, detailSortOrder, lineCategoryId], persistEditorDraft, { deep: true })
 watch([filters, page, pageSize, sortBy, sortOrder, moreFiltersOpen], () => {
   if (currentView() && stateAccount === accountKey()) persistListState()
@@ -1334,6 +1375,7 @@ async function restoreRouteEditor() {
 }
 let activatedOnce = false
 onActivated(() => {
+  if (router.currentRoute.value.fullPath !== viewRouteKey) return
   viewActive = true
   if (route.query.whNew === '1' && idOf(note.value)) {
     const query = { ...route.query, whId: String(idOf(note.value)) }
