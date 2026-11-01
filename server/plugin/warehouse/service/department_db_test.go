@@ -64,7 +64,7 @@ func TestDepartmentCRUDMnemonicVersionAndSnapshot(t *testing.T) {
 	if err := db.Unscoped().First(&deleted, item.ID).Error; err != nil {
 		t.Fatal(err)
 	}
-	if !deleted.IsDeleted || deleted.DeletedBy == nil || *deleted.DeletedBy != 9 {
+	if !bool(deleted.IsDeleted) || deleted.DeletedBy == nil || *deleted.DeletedBy != 9 {
 		t.Fatalf("delete audit=%#v", deleted)
 	}
 }

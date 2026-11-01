@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { reactive } from 'vue'
+import { reactive, ref } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import ElementPlus from 'element-plus'
 import Master from './master.vue'
@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   reserveCode: vi.fn(),
   detail: vi.fn(),
   save: vi.fn(),
+  options: vi.fn(),
   showError: vi.fn()
 }))
 vi.mock('vue-router', () => ({ useRoute: () => mocks.route, useRouter: () => ({ push: mocks.push, replace: mocks.replace }) }))
@@ -19,7 +20,7 @@ vi.mock('@/pinia/modules/user', () => ({ useUserStore: () => ({ userInfo: { ID: 
 vi.mock('@/utils/format', () => ({ formatDate: value => String(value) }))
 vi.mock('../api/table-widths', () => ({ getTableWidths: async () => ({}), saveTableWidths: vi.fn() }))
 vi.mock('../api/common', () => ({
-  allOptions: async kind => kind === 'brands' ? [{ id: 2, name: '客户甲', code: 'KH000002' }] : [],
+  allOptions: mocks.options,
   idOf: item => item?.ID ?? item?.id,
   pageSequenceNumber: (index, page, size) => (page - 1) * size + index + 1,
   showError: mocks.showError
@@ -41,6 +42,7 @@ vi.mock('../api/master', () => ({
 let wrapper
 beforeEach(() => {
   mocks.route = reactive({ name: 'warehouseBrand', query: { whDetail: 'brands', whNew: '1' } })
+  mocks.options.mockImplementation(async kind => kind === 'brands' ? [{ id: 2, name: '客户甲', code: 'KH000002' }] : [])
   mocks.reserveCode.mockResolvedValue({ code: 'KH000001' })
   mocks.detail.mockResolvedValue({ id: 9, code: 'EXISTING-9', name: '原客户', mnemonic: 'YKH', version: 4 })
   mocks.save.mockImplementation(async (resource, data) => ({ ...data, id: data.id || 9, version: (data.version || 0) + 1 }))
@@ -137,4 +139,30 @@ it('surfaces number allocation failure instead of inventing a local code', async
   expect(wrapper.find('.master-detail-page').text()).toContain('编号服务不可用')
   expect(field('编号').find('input').element.value).toBe('')
   expect(mocks.showError).toHaveBeenCalled()
+})
+
+it('refreshes cached material editor candidates without resetting unsaved fields', async () => {
+  mocks.route.name = 'warehouseMaterial'
+  mocks.route.query = { whDetail: 'materials', whNew: '1' }
+  const visible = ref(true)
+  wrapper = mount({
+    components: { Master },
+    setup: () => ({ visible }),
+    template: '<keep-alive><Master v-if="visible" /></keep-alive>'
+  }, { attachTo: document.body, global: { plugins: [ElementPlus] } })
+  await flushPromises()
+  let state = wrapper.findComponent(Master).vm.$.setupState
+  expect(state.brands).toHaveLength(1)
+  state.form.name = '尚未保存的物料'
+  visible.value = false
+  await flushPromises()
+  mocks.options.mockResolvedValue([])
+  mocks.options.mockClear()
+  visible.value = true
+  await flushPromises()
+  state = wrapper.findComponent(Master).vm.$.setupState
+  expect(mocks.options).toHaveBeenCalledWith('brands')
+  expect(mocks.options).toHaveBeenCalledWith('units')
+  expect(state.brands).toEqual([])
+  expect(state.form.name).toBe('尚未保存的物料')
 })

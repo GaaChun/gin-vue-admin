@@ -3,7 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 
 const mocks = vi.hoisted(() => ({
   loadReportColumns: vi.fn(), loadReportOptions: vi.fn(), queryReport: vi.fn(),
-  exportReport: vi.fn(), printReport: vi.fn(), listReportSchemes: vi.fn(),
+  exportReport: vi.fn(), exportCustomerStatement: vi.fn(), printReport: vi.fn(), listReportSchemes: vi.fn(),
   getReportScheme: vi.fn(), createReportScheme: vi.fn(), updateReportScheme: vi.fn(),
   deleteReportScheme: vi.fn(), publishReportScheme: vi.fn(),
   showError: vi.fn(), warning: vi.fn(), success: vi.fn(), push: vi.fn()
@@ -22,6 +22,7 @@ vi.mock('../api/common', () => ({
 vi.mock('../api/reconciliation', () => ({
   loadReportColumns: mocks.loadReportColumns, loadReportOptions: mocks.loadReportOptions,
   queryReport: mocks.queryReport, exportReport: mocks.exportReport, printReport: mocks.printReport,
+  exportCustomerStatement: mocks.exportCustomerStatement,
   listReportSchemes: mocks.listReportSchemes, getReportScheme: mocks.getReportScheme,
   createReportScheme: mocks.createReportScheme, updateReportScheme: mocks.updateReportScheme,
   deleteReportScheme: mocks.deleteReportScheme, publishReportScheme: mocks.publishReportScheme
@@ -145,6 +146,42 @@ afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
   vi.clearAllMocks()
+})
+
+it('exports one customer with a Shanghai current-month default and an independent inclusive month range', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-10-31T16:30:00Z'))
+  mocks.loadReportOptions.mockResolvedValue({ brands: [{ id: 7, name: '当前客户', code: 'B007' }], categories: [], departments: [] })
+  mocks.exportCustomerStatement.mockResolvedValue()
+  await start()
+  await button('导出客户对账表').trigger('click')
+  await flushPromises()
+  const monthPicker = wrapper.findAllComponents(DatePicker).find(item => item.attributes('type') === 'monthrange')
+  expect(monthPicker.props('modelValue')).toEqual(['2026-11', '2026-11'])
+  expect(select('请选择一位客户').props('multiple')).toBeUndefined()
+  await button('确定导出').trigger('click')
+  expect(mocks.warning).toHaveBeenCalledWith('请选择一位客户')
+  expect(mocks.exportCustomerStatement).not.toHaveBeenCalled()
+  await setSelect('请选择一位客户', 7)
+  monthPicker.vm.$emit('update:modelValue', ['2026-09', '2026-11'])
+  await flushPromises()
+  await button('确定导出').trigger('click')
+  await flushPromises()
+  expect(mocks.exportCustomerStatement).toHaveBeenCalledWith({ brandId: 7, monthFrom: '2026-09', monthTo: '2026-11' })
+  expect(wrapper.find('.dialog-stub').exists()).toBe(false)
+})
+
+it('keeps customer statement choices available after a failed export', async () => {
+  mocks.exportCustomerStatement.mockRejectedValue(new Error('导出失败'))
+  await start()
+  await button('导出客户对账表').trigger('click')
+  await flushPromises()
+  await setSelect('请选择一位客户', 7)
+  await button('确定导出').trigger('click')
+  await flushPromises()
+  expect(wrapper.find('.dialog-stub').exists()).toBe(true)
+  expect(select('请选择一位客户').props('modelValue')).toBe(7)
+  expect(mocks.showError).toHaveBeenCalledWith(expect.objectContaining({ message: '导出失败' }))
 })
 
 it('starts collapsed, keeps one scheme/column panel, defaults both audited states and preserves global summaries', async () => {

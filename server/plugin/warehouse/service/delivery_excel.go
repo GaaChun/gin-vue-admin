@@ -419,8 +419,8 @@ func (s *DeliveryService) ExportDeliveryExcel(ctx context.Context, query req.Del
 		var lines []exportLine
 		if err := tx.Model(&model.DeliveryDetail{}).
 			Select("wh_delivery_details.*, COALESCE(m.code, wh_delivery_details.material_code_snapshot) AS export_material_code, COALESCE(u.name, wh_delivery_details.unit_name_snapshot) AS export_unit_name").
-			Joins("LEFT JOIN wh_materials m ON m.id = wh_delivery_details.material_id AND m.deleted_at IS NULL").
-			Joins("LEFT JOIN wh_units u ON u.id = wh_delivery_details.unit_id AND u.deleted_at IS NULL").
+			Joins("LEFT JOIN wh_materials m ON m.id = wh_delivery_details.material_id AND m.deleted_at IS NULL AND m.is_deleted = FALSE").
+			Joins("LEFT JOIN wh_units u ON u.id = wh_delivery_details.unit_id AND u.deleted_at IS NULL AND u.is_deleted = FALSE").
 			Where("wh_delivery_details.note_id IN ?", ids).Order("wh_delivery_details.note_id, wh_delivery_details.line_no, wh_delivery_details.id").Find(&lines).Error; err != nil {
 			return err
 		}

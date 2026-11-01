@@ -95,6 +95,29 @@ func (a ReconciliationAPI) Export(c *gin.Context) {
 	c.Data(http.StatusOK, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", data)
 }
 
+// CustomerStatement exports the supplied customer statement template by month.
+// @Summary 导出客户月度对账表
+// @Tags warehouse-reconciliation
+// @Accept json
+// @Produce application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+// @Param body body request.CustomerStatementInput true "一位客户与起止月份（YYYY-MM，包含结束月）"
+// @Success 200 {file} binary
+// @Security ApiKeyAuth
+// @Router /warehouse/reconciliation/customerStatement [post]
+func (a ReconciliationAPI) CustomerStatement(c *gin.Context) {
+	var in req.CustomerStatementInput
+	if !bind(c, &in) {
+		return
+	}
+	data, err := a.report.CustomerStatement(c.Request.Context(), in)
+	if err != nil {
+		a.fail(c, err)
+		return
+	}
+	c.Header("Content-Disposition", "attachment; filename=customer-statement.xlsx; filename*=UTF-8''%E5%AE%A2%E6%88%B7%E5%AF%B9%E8%B4%A6%E8%A1%A8.xlsx")
+	c.Data(http.StatusOK, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", data)
+}
+
 // PrintData returns the same projection without pagination.
 // @Summary 获取完整对账打印数据
 // @Tags warehouse-reconciliation

@@ -295,11 +295,11 @@ func deliveryListDB(db *gorm.DB, query req.DeliveryListQuery) (*gorm.DB, error) 
 			ids = append(ids, uint(id))
 		}
 		if len(ids) > 0 {
-			db = db.Where("id IN (SELECT note_id FROM wh_delivery_details WHERE deleted_at IS NULL AND material_id IN ?)", ids)
+			db = db.Where("id IN (SELECT note_id FROM wh_delivery_details WHERE deleted_at IS NULL AND is_deleted = FALSE AND material_id IN ?)", ids)
 		}
 	}
 	if query.DetailRemark != "" {
-		db = db.Where("id IN (SELECT note_id FROM wh_delivery_details WHERE deleted_at IS NULL AND remark LIKE ?)", "%"+query.DetailRemark+"%")
+		db = db.Where("id IN (SELECT note_id FROM wh_delivery_details WHERE deleted_at IS NULL AND is_deleted = FALSE AND remark LIKE ?)", "%"+query.DetailRemark+"%")
 	}
 	if number := strings.TrimSpace(query.Number); number != "" {
 		db = db.Where("number LIKE ?", "%"+number+"%")
@@ -348,7 +348,7 @@ func deliveryListDB(db *gorm.DB, query req.DeliveryListQuery) (*gorm.DB, error) 
 			return nil, err
 		}
 	}
-	return db.Select("wh_delivery_notes.*, COALESCE((SELECT name FROM wh_brands WHERE wh_brands.id = wh_delivery_notes.brand_id AND wh_brands.deleted_at IS NULL), wh_delivery_notes.brand_name_snapshot) AS brand_name, COALESCE((SELECT nick_name FROM sys_users WHERE sys_users.id = wh_delivery_notes.updated_by), '') AS updated_by_name").Order(order), nil
+	return db.Select("wh_delivery_notes.*, COALESCE((SELECT name FROM wh_brands WHERE wh_brands.id = wh_delivery_notes.brand_id AND wh_brands.deleted_at IS NULL AND wh_brands.is_deleted = FALSE), wh_delivery_notes.brand_name_snapshot) AS brand_name, COALESCE((SELECT nick_name FROM sys_users WHERE sys_users.id = wh_delivery_notes.updated_by), '') AS updated_by_name").Order(order), nil
 }
 
 // Departments returns distinct, nonblank department values from delivery notes.

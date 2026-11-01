@@ -57,8 +57,8 @@ func (s *ReconciliationService) readSnapshot(ctx context.Context, statuses []str
 		// keep rows, grouping and summary on one audited-state snapshot.
 		err := tx.Table("wh_delivery_details AS d").
 			Joins("JOIN wh_delivery_notes AS n ON n.id = d.note_id").
-			Joins("LEFT JOIN wh_brands AS b ON b.id = n.brand_id AND b.deleted_at IS NULL").
-			Where("n.deleted_at IS NULL AND d.deleted_at IS NULL AND n.status IN ?", statuses).
+			Joins("LEFT JOIN wh_brands AS b ON b.id = n.brand_id AND b.deleted_at IS NULL AND b.is_deleted = FALSE").
+			Where("n.deleted_at IS NULL AND n.is_deleted = FALSE AND d.deleted_at IS NULL AND d.is_deleted = FALSE AND n.status IN ?", statuses).
 			Select(`n.id AS note_id, n.delivered_at, n.created_at, n.reviewed_at, n.status,
 			 n.number AS note_number, n.department, n.brand_id, n.brand_code_snapshot AS brand_code, COALESCE(b.name, n.brand_name_snapshot) AS brand_name,
 			 d.material_id, d.material_code_snapshot AS material_code, d.material_name_snapshot AS material_name,
@@ -79,9 +79,9 @@ type ReportOption struct {
 	Name string `json:"name"`
 }
 type ReportOptions struct {
-	Brands     []ReportOption `json:"brands"`
-	Categories []ReportOption `json:"categories"`
-	Departments []string `json:"departments"`
+	Brands      []ReportOption `json:"brands"`
+	Categories  []ReportOption `json:"categories"`
+	Departments []string       `json:"departments"`
 }
 
 func (s *ReconciliationService) Options(ctx context.Context) (ReportOptions, error) {

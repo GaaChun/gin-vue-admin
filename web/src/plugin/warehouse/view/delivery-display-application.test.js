@@ -5,6 +5,7 @@ import ElementPlus from 'element-plus'
 import Delivery from './delivery.vue'
 import MaterialFilter from '../components/material-filter.vue'
 import { DISPLAY_SETTING_KEY } from '../delivery-display'
+import { clearDeliveryListState, writeDeliveryListState } from '../delivery-list-state'
 
 const mocks = vi.hoisted(() => ({
   user: null,
@@ -40,16 +41,29 @@ function setup(settings, query = {}) {
     }
     throw new Error(`Unexpected URL ${url}`)
   })
-  wrapper = mount(Delivery, { attachTo: document.body, global: { plugins: [ElementPlus] } })
+  wrapper = mount(Delivery, {
+    attachTo: document.body,
+    global: {
+      plugins: [ElementPlus],
+      // These scenarios exercise real tables, selects and inputs, not calendar
+      // panels, upload widgets or autocomplete poppers in the hidden list form.
+      stubs: { ElDatePicker: true, ElAutocomplete: true, ElUpload: true }
+    }
+  })
 }
-afterEach(() => { wrapper?.unmount(); sessionStorage.clear(); vi.clearAllMocks() })
+afterEach(() => {
+  wrapper?.unmount()
+  clearDeliveryListState('1', mocks.route)
+  sessionStorage.clear()
+  vi.clearAllMocks()
+})
 const headers = selector => wrapper.findAll(`${selector} .el-table__header-wrapper th .cell`).map(cell => cell.text())
 
 it('applies saved column order and filter placement, including changes made while the list is cached', async () => {
   setup({ filters: { basic: ['dates', 'department'], more: ['number'] }, list: { columns: ['totalAmount', 'number'], widths: {} } })
   await flushPromises()
   expect(headers('.delivery-page .el-table')).toEqual(['', '序号', '金额', '单号', '操作'])
-  expect(wrapper.findAll('[data-filter-group="basic"] label').map(label => label.text())).toEqual(['送货日期', '部门'])
+  expect(wrapper.findAll('[data-filter-group="basic"] [data-filter-key]').filter(field => field.isVisible()).map(field => field.attributes('data-filter-key'))).toEqual(['dates', 'department'])
   expect(wrapper.find('[data-filter-group="more"]').isVisible()).toBe(false)
   const moreButton = wrapper.findAll('button').find(button => button.text() === '更多条件')
   await moreButton.trigger('click')
@@ -220,8 +234,6 @@ it('submits the fuzzy remark filter only on query and clears reset and intention
   await wrapper.find('form.delivery-filters').trigger('submit')
   await flushPromises()
   expect(listRequests().at(-1).params.detailRemark).toBe('东门')
-  const saved = JSON.parse(sessionStorage.getItem('warehouse.delivery.1.listState'))
-  expect(saved.filters.detailRemark).toBe('  东门  ')
 
   await wrapper.findAll('form.delivery-filters button').find(button => button.text() === '重置').trigger('click')
   await flushPromises()
@@ -233,16 +245,15 @@ it('submits the fuzzy remark filter only on query and clears reset and intention
   await wrapper.find('form.delivery-filters').trigger('submit')
   await flushPromises()
   expect(listRequests().at(-1).params.detailRemark).toBeUndefined()
-  expect(JSON.parse(sessionStorage.getItem('warehouse.delivery.1.listState')).filters.detailRemark).toBe('')
   mocks.user.userInfo.originSetting[DISPLAY_SETTING_KEY] = {}
   await flushPromises()
   expect(field().element.value).toBe('')
 })
 
-it('clears hidden filters restored from a persisted list before the first request', async () => {
-  sessionStorage.setItem('warehouse.delivery.1.listState', JSON.stringify({
+it('clears hidden filters restored from an open cached list before the first request', async () => {
+  writeDeliveryListState('1', { name: 'warehouseDelivery', query: {} }, {
     filters: { materialIds: [7], detailRemark: '不能带入隐藏条件', department: '仓库' }, page: 2
-  }))
+  })
   setup({ filters: { basic: ['number'], more: [] } })
   await flushPromises()
   expect(listRequests().at(-1).params).toMatchObject({ materialIds: undefined, detailRemark: undefined, department: undefined })

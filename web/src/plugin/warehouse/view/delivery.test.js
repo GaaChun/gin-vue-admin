@@ -1438,3 +1438,67 @@ it('shows sheet, line and column errors in the rollback dialog without refreshin
   expect(state.form.department).toBe('尚未保存')
   expect(state.fileBusy).toBe(false)
 })
+
+it('refreshes material dropdown and picker candidates without erasing historical rows', async () => {
+  const state = await mountEditableDelivery()
+  state.materials = [{ id: 7, code: 'M7', name: '已在其他页删除' }]
+  const before = state.rows.map(row => [row.id, row.materialId, row.materialCode, row.unitName, row.quantity, row.unitPrice])
+  let finishMaterials
+  mocks.allOptions.mockImplementation(kind => kind === 'materials' ? new Promise(resolve => { finishMaterials = resolve }) : Promise.resolve([]))
+  mocks.allOptions.mockClear()
+  state.openMaterialSelect(state.rows[0])
+  state.openMaterialPicker()
+  expect(state.optionsLoading).toBe(true)
+  expect(state.materials).toEqual([])
+  expect(mocks.allOptions.mock.calls.map(([kind]) => kind)).toEqual(['brands', 'categories', 'materials', 'units'])
+  finishMaterials([{ id: 9, code: 'M9', name: '有效物料' }])
+  await flushPromises()
+  expect(state.optionsReady).toBe(true)
+  expect(state.materials.map(material => material.id)).toEqual([9])
+  expect(state.inlineMaterials(state.rows[0]).map(material => material.id)).toEqual([9])
+  expect(state.rows.map(row => [row.id, row.materialId, row.materialCode, row.unitName, row.quantity, row.unitPrice])).toEqual(before)
+})
+
+it('does not offer cached deleted materials when a candidate refresh fails', async () => {
+  const state = await mountEditableDelivery()
+  state.materials = [{ id: 7, code: 'M7', name: '旧候选' }]
+  const error = new Error('候选读取失败')
+  mocks.allOptions.mockRejectedValue(error)
+  state.openMaterialPicker()
+  await flushPromises()
+  expect(state.optionsReady).toBe(false)
+  expect(state.materials).toEqual([])
+  expect(state.rows[0].materialCode).toBe('M7')
+  expect(mocks.showError).toHaveBeenCalledWith(error)
+})
+
+it('reloads candidates after reactivating a cached delivery tab while preserving its draft snapshots', async () => {
+  await mountEditableDelivery()
+  wrapper.unmount()
+  let candidates = [{ id: 7, code: 'M7', name: '待删除物料' }]
+  mocks.allOptions.mockImplementation(async kind => kind === 'materials' ? candidates : [])
+  const visible = ref(true)
+  wrapper = mount({
+    components: { Delivery },
+    setup: () => ({ visible }),
+    template: '<keep-alive><Delivery v-if="visible" /></keep-alive>'
+  }, { global: { stubs: {
+    'el-table': { props: ['data'], template: '<div><slot /></div>' },
+    'el-table-column': { template: '<div />' },
+    'el-dialog': { props: ['modelValue'], template: '<div v-if="modelValue"><slot /><slot name="footer" /></div>' }
+  } } })
+  await flushPromises()
+  let state = wrapper.findComponent(Delivery).vm.$.setupState
+  expect(state.materials).toHaveLength(1)
+  state.form.department = '未保存草稿'
+  visible.value = false
+  await flushPromises()
+  candidates = []
+  mocks.allOptions.mockClear()
+  visible.value = true
+  await flushPromises()
+  state = wrapper.findComponent(Delivery).vm.$.setupState
+  expect(state.materials).toEqual([])
+  expect(state.form.department).toBe('未保存草稿')
+  expect(state.rows[0].materialCode).toBe('M7')
+})

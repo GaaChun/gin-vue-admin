@@ -216,6 +216,13 @@ type ReconciliationQuery struct {
 	SortQuery
 }
 
+// CustomerStatementInput exports one customer's inclusive calendar-month range.
+type CustomerStatementInput struct {
+	BrandID   uint   `json:"brandId" binding:"required,gt=0"`
+	MonthFrom string `json:"monthFrom" binding:"required"`
+	MonthTo   string `json:"monthTo" binding:"required"`
+}
+
 type UnitListQuery struct {
 	PageQuery
 	SortQuery

@@ -96,6 +96,7 @@
           <div class="result-actions">
             <div class="results-meta"><strong>{{ projection.total.toLocaleString() }}</strong><span>条记录</span></div>
             <el-button :disabled="!lastQuery || loading" :loading="exporting" @click="downloadExcel">导出全部</el-button>
+            <el-button @click="openCustomerStatement">导出客户对账表</el-button>
             <el-button :disabled="!lastQuery || loading" :loading="printing" @click="printAll">打印全部</el-button>
             <el-button text circle :icon="fullscreen ? Close : FullScreen" :aria-label="fullscreen ? '退出结果全屏' : '结果全屏'" :title="fullscreen ? '退出结果全屏（Esc）' : '结果全屏'" @click="toggleFullscreen" />
           </div>
@@ -147,6 +148,20 @@
       </div>
       </Teleport>
     </main>
+    <el-dialog v-model="statementDialog" title="导出客户对账表" width="520px" :close-on-click-modal="!statementExporting" :close-on-press-escape="!statementExporting" :show-close="!statementExporting" destroy-on-close>
+      <el-form label-width="90px" @submit.prevent="downloadCustomerStatement">
+        <el-form-item label="客户" required>
+          <el-select v-model="statementForm.brandId" filterable placeholder="请选择一位客户" style="width: 100%">
+            <el-option v-for="item in options.brands" :key="item.id" :value="item.id" :label="item.name"><span>{{ item.name }}</span><small class="scheme-scope">{{ item.code }}</small></el-option>
+          </el-select>
+        </el-form-item>
+        <el-form-item label="月份区间" required>
+          <el-date-picker v-model="statementForm.months" type="monthrange" value-format="YYYY-MM" start-placeholder="开始月份" end-placeholder="结束月份（含）" :clearable="false" style="width: 100%" />
+        </el-form-item>
+        <p class="report-hint">按北京时间汇总已审核、已复审送货金额；每月一个工作表，部门按该月实际数据生成，不受当前查询条件影响。</p>
+      </el-form>
+      <template #footer><el-button :disabled="statementExporting" @click="statementDialog = false">取消</el-button><el-button type="primary" :loading="statementExporting" @click="downloadCustomerStatement">确定导出</el-button></template>
+    </el-dialog>
     <el-dialog v-model="schemeDialog" :title="schemeMode === 'edit' ? '编辑方案（保存当前有序列）' : '另存当前列为方案'" width="480px" destroy-on-close>
       <el-form label-width="80px" @submit.prevent="saveScheme">
         <el-form-item label="方案名称"><el-input v-model="schemeForm.name" maxlength="100" show-word-limit /></el-form-item>
@@ -170,7 +185,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { Close, Expand, Fold, FullScreen } from '@element-plus/icons-vue'
 import { useUserStore } from '@/pinia/modules/user'
 import { idOf, pageSequenceNumber, showError } from '../api/common'
-import { loadReportColumns, loadReportOptions, queryReport, exportReport, printReport, listReportSchemes, getReportScheme, createReportScheme, updateReportScheme, deleteReportScheme, publishReportScheme } from '../api/reconciliation'
+import { loadReportColumns, loadReportOptions, queryReport, exportReport, exportCustomerStatement, printReport, listReportSchemes, getReportScheme, createReportScheme, updateReportScheme, deleteReportScheme, publishReportScheme } from '../api/reconciliation'
 
 import ReportPrintView from '../components/report-print-view.vue'
 import { useTableWidths } from '../use-table-widths'
@@ -587,6 +602,27 @@ async function changePageSize() { page.value = 1; await loadPage() }
 async function downloadExcel() {
   exporting.value = true
   try { await exportReport({ ...lastQuery.value, page: 1, pageSize: pageSize.value }) } catch (error) { showError(error) } finally { exporting.value = false }
+}
+
+const statementDialog = ref(false)
+const statementExporting = ref(false)
+const statementForm = reactive({ brandId: undefined, months: [] })
+function openCustomerStatement() {
+  const month = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit' }).format(new Date())
+  statementForm.brandId = undefined
+  statementForm.months = [month, month]
+  statementDialog.value = true
+  loadReportOptions().then(data => { options.value = data }).catch(showError)
+}
+async function downloadCustomerStatement() {
+  if (statementExporting.value) return
+  if (!statementForm.brandId) { ElMessage.warning('请选择一位客户'); return }
+  if (statementForm.months?.length !== 2 || !statementForm.months.every(Boolean)) { ElMessage.warning('请选择月份区间'); return }
+  statementExporting.value = true
+  try {
+    await exportCustomerStatement({ brandId: statementForm.brandId, monthFrom: statementForm.months[0], monthTo: statementForm.months[1] })
+    statementDialog.value = false
+  } catch (error) { showError(error) } finally { statementExporting.value = false }
 }
 function finishPrint() { document.body.classList.remove('warehouse-report-printing') }
 async function printAll() {

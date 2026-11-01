@@ -7,6 +7,7 @@ export const loadReportOptions = () => request({ url: `${root}/reconciliation/op
 /** Query grouped rows, global exact summaries and the selected-column snapshot. */
 export const queryReport = (data) => request({ url: `${root}/reconciliation/query`, method: 'post', data })
 export const exportReport = (data) => download({ url: `${root}/reconciliation/export`, method: 'post', data }, '送货对账表.xlsx')
+export const exportCustomerStatement = (data) => download({ url: `${root}/reconciliation/customerStatement`, method: 'post', data }, '客户对账表.xlsx')
 export const printReport = (data) => request({ url: `${root}/reconciliation/printData`, method: 'post', data })
 export const listReportSchemes = (params) => request({ url: `${root}/schemes/list`, method: 'get', params })
 export const getReportScheme = (id) => request({ url: `${root}/schemes/detail`, method: 'get', params: { id } })

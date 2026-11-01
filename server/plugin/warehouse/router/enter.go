@@ -82,6 +82,7 @@ func (r *router) Init(group *gin.RouterGroup) {
 	report.GET("/options", reportHandler.Options)
 	report.POST("/query", reportHandler.Query)
 	report.POST("/export", reportHandler.Export)
+	report.POST("/customerStatement", reportHandler.CustomerStatement)
 	report.POST("/printData", reportHandler.PrintData)
 	schemes := group.Group("/schemes")
 	schemes.GET("/list", reportHandler.SchemeList)

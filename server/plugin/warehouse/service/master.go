@@ -482,8 +482,13 @@ func (s *MasterService) CategoryDescendants(ctx context.Context, parent uint) ([
 		return nil, dbError(e)
 	}
 	children := map[uint][]uint{}
+	found := parent == 0 // Zero is the virtual root, never a persisted category.
 	for _, v := range items {
 		children[v.ParentID] = append(children[v.ParentID], v.ID)
+		found = found || v.ID == parent
+	}
+	if !found {
+		return []uint{}, nil
 	}
 	out := []uint{}
 	var walk func(uint)

@@ -351,12 +351,14 @@ async function load() {
 }
 async function refreshOptions(kind = resource.value) {
   if (kind === 'materials') {
+    brands.value = []; units.value = []; categories.value = []
     const [brandRows, unitRows, tree] = await Promise.all([allOptions('brands'), allOptions('units'), getCategoryTree()])
     if (resource.value !== kind) return
     brands.value = brandRows
     units.value = unitRows
     categories.value = tree || []
   } else if (kind === 'categories') {
+    categories.value = []
     const tree = await getCategoryTree()
     if (resource.value === kind) categories.value = tree || []
   }
@@ -642,10 +644,10 @@ watch(() => [route.query.whDetail, route.query.whId, route.query.whNew, route.qu
 }, { immediate: true })
 onActivated(() => {
   viewActive = true
+  if (activated) refreshOptions().catch(showError)
   if (form.id && route.query.whNew === '1') {
     router.replace(savedMasterRoute(route, resource.value, form.id))
   } else if (activated && !detailRoute.value) {
-    refreshOptions().catch(showError)
     load()
   }
   activated = true

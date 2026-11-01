@@ -4,8 +4,12 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/plugin/warehouse/model"
+	"github.com/glebarez/sqlite"
+	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 )
 
 func TestWarehouseModelsShareDeletionAuditFields(t *testing.T) {
@@ -103,4 +107,51 @@ func findSchemaIndex(t *testing.T, name string) schemaIndex {
 	}
 	t.Fatalf("missing index %s", name)
 	return schemaIndex{}
+}
+
+func TestDeletionAuditBackfillNeverRevivesFlagOnlyRows(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	connection, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	connection.SetMaxOpenConns(1)
+	defer connection.Close()
+	for _, table := range warehouseTables() {
+		if err := db.Exec("CREATE TABLE `" + table + "` (id integer PRIMARY KEY, created_at datetime, updated_at datetime, deleted_at datetime, updated_by integer, deleted_by integer, is_deleted boolean NOT NULL DEFAULT FALSE)").Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	when := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
+	if err := db.Exec("INSERT INTO wh_units (id, created_at, updated_at, updated_by, is_deleted, deleted_at) VALUES (1, ?, ?, 8, TRUE, NULL), (2, ?, ?, 9, FALSE, ?), (3, ?, ?, 10, FALSE, NULL)", when, when, when, when, when, when, when).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := backfillWarehouseDeletionAudit(db); err != nil {
+		t.Fatal(err)
+	}
+	if err := backfillWarehouseDeletionAudit(db); err != nil {
+		t.Fatal(err)
+	}
+	var rows []model.Unit
+	if err := db.Unscoped().Order("id").Find(&rows).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 3 {
+		t.Fatalf("audit rows=%#v", rows)
+	}
+	for index, actor := range []uint{8, 9} {
+		if !bool(rows[index].IsDeleted) || !rows[index].DeletedAt.Valid || rows[index].DeletedBy == nil || *rows[index].DeletedBy != actor {
+			t.Fatalf("legacy deletion revived or lost audit: %#v", rows[index])
+		}
+	}
+	if bool(rows[2].IsDeleted) || rows[2].DeletedAt.Valid || rows[2].DeletedBy != nil {
+		t.Fatalf("active row was deleted: %#v", rows[2])
+	}
+	var active []model.Unit
+	if err := db.Find(&active).Error; err != nil || len(active) != 1 || active[0].ID != 3 {
+		t.Fatalf("active=%#v err=%v", active, err)
+	}
 }

@@ -60,11 +60,8 @@ func migrateWarehouseSchema(db *gorm.DB) error {
 	); err != nil {
 		return fmt.Errorf("auto-migrate warehouse tables: %w", err)
 	}
-	for _, table := range warehouseTables() {
-		query := fmt.Sprintf("UPDATE `%s` SET `is_deleted` = (`deleted_at` IS NOT NULL), `deleted_by` = CASE WHEN `deleted_at` IS NULL THEN NULL ELSE COALESCE(`deleted_by`, NULLIF(`updated_by`, 0)) END WHERE `is_deleted` <> (`deleted_at` IS NOT NULL) OR (`deleted_at` IS NULL AND `deleted_by` IS NOT NULL) OR (`deleted_at` IS NOT NULL AND `deleted_by` IS NULL AND `updated_by` <> 0)", table)
-		if err := db.Exec(query).Error; err != nil {
-			return fmt.Errorf("backfill deletion audit fields for %s: %w", table, err)
-		}
+	if err := backfillWarehouseDeletionAudit(db); err != nil {
+		return err
 	}
 	for _, column := range warehouseSchemaColumns() {
 		if db.Migrator().HasColumn(column.table, column.name) {
@@ -83,6 +80,22 @@ func migrateWarehouseSchema(db *gorm.DB) error {
 		}
 	}
 	return service.ImportHistoricalDepartments(db)
+}
+
+func backfillWarehouseDeletionAudit(db *gorm.DB) error {
+	for _, table := range warehouseTables() {
+		// Either legacy deletion marker means deleted. Never revive flag-only rows
+		// when normalizing the audit fields at startup.
+		markDeleted := fmt.Sprintf("UPDATE `%s` SET `deleted_at` = COALESCE(`updated_at`, `created_at`, CURRENT_TIMESTAMP) WHERE `is_deleted` = TRUE AND `deleted_at` IS NULL", table)
+		if err := db.Exec(markDeleted).Error; err != nil {
+			return fmt.Errorf("backfill deletion timestamp for %s: %w", table, err)
+		}
+		query := fmt.Sprintf("UPDATE `%s` SET `is_deleted` = (`deleted_at` IS NOT NULL), `deleted_by` = CASE WHEN `deleted_at` IS NULL THEN NULL ELSE COALESCE(`deleted_by`, NULLIF(`updated_by`, 0)) END WHERE `is_deleted` <> (`deleted_at` IS NOT NULL) OR (`deleted_at` IS NULL AND `deleted_by` IS NOT NULL) OR (`deleted_at` IS NOT NULL AND `deleted_by` IS NULL AND `updated_by` <> 0)", table)
+		if err := db.Exec(query).Error; err != nil {
+			return fmt.Errorf("backfill deletion audit fields for %s: %w", table, err)
+		}
+	}
+	return nil
 }
 
 func validateGeneratedColumnSupport(version string) error {

@@ -33,6 +33,7 @@ func Api(_ context.Context) {
 		api("GET", "/warehouse/reconciliation/options", "查询历史快照筛选选项"),
 		api("POST", "/warehouse/reconciliation/query", "查询对账表"),
 		api("POST", "/warehouse/reconciliation/export", "导出全量对账表"),
+		api("POST", "/warehouse/reconciliation/customerStatement", "导出客户月度对账表"),
 		api("POST", "/warehouse/reconciliation/printData", "打印全量对账表"),
 		api("GET", "/warehouse/schemes/list", "查询报表方案"),
 		api("GET", "/warehouse/schemes/detail", "读取报表方案"),

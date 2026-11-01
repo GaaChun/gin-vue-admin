@@ -173,8 +173,8 @@ func (s *MasterService) ListMaterials(ctx context.Context, q req.MaterialListQue
 	for _, field := range []string{"code", "name", "mnemonic", "specification", "alias"} {
 		orderColumns[field] = "wh_materials." + field
 	}
-	orderColumns["brandName"] = "(SELECT name FROM wh_brands WHERE wh_brands.id = wh_materials.brand_id AND wh_brands.deleted_at IS NULL)"
-	orderColumns["categoryName"] = "(SELECT name FROM wh_categories WHERE wh_categories.id = wh_materials.category_id AND wh_categories.deleted_at IS NULL)"
+	orderColumns["brandName"] = "(SELECT name FROM wh_brands WHERE wh_brands.id = wh_materials.brand_id AND wh_brands.deleted_at IS NULL AND wh_brands.is_deleted = FALSE)"
+	orderColumns["categoryName"] = "(SELECT name FROM wh_categories WHERE wh_categories.id = wh_materials.category_id AND wh_categories.deleted_at IS NULL AND wh_categories.is_deleted = FALSE)"
 	order, err := resolveMasterOrder(q.SortQuery, orderColumns)
 	if err != nil {
 		return result, err

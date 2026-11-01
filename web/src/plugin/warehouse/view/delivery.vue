@@ -103,7 +103,7 @@
         <div v-if="!readonly" class="editor-tools">
           <div class="editor-tool-actions">
             <el-button :disabled="!canEdit" @click="addBlankRow">新增空行</el-button>
-            <el-button type="primary" :disabled="!canEdit || !optionsReady" @click="pickerOpen = true">选择物料</el-button>
+            <el-button type="primary" :disabled="!canEdit || !optionsReady" @click="openMaterialPicker">选择物料</el-button>
             <el-button :disabled="!canEdit || !optionsReady" @click="openQuickMaterialCreate">新建物料并添加</el-button>
             <el-button type="danger" :disabled="!canEdit || !selectedDetailRows.length" @click="removeSelectedRows">移除所选</el-button>
           </div>
@@ -119,7 +119,7 @@
             <template #default="{ row }">
               <template v-if="column.key === 'materialCode'">
                 <span v-if="readonly || activeRowKey !== row.rowKey" class="editable-cell" @click.stop="activateCell(row, 'material')">{{ row.materialCode || '点击选择物料' }}</span>
-                <el-select v-else :ref="(element) => setCellRef(row, 'material', element)" :model-value="row.materialId" filterable default-first-option automatic-dropdown :filter-method="(value) => row.keyword = value" :loading="row.loading" :disabled="!canEdit" placeholder="编号" @focus="openMaterialSelect(row)" @change="(value) => selectMaterial(row, value)" @visible-change="(open) => row.materialOpen = open" @keydown.capture="cellKeydown($event, row, 'material')">
+                <el-select v-else :ref="(element) => setCellRef(row, 'material', element)" :model-value="row.materialId" filterable default-first-option automatic-dropdown :filter-method="(value) => row.keyword = value" :loading="row.loading || optionsLoading" :disabled="!canEdit" placeholder="编号" @focus="openMaterialSelect(row)" @change="(value) => selectMaterial(row, value)" @visible-change="(open) => row.materialOpen = open" @keydown.capture="cellKeydown($event, row, 'material')">
                   <el-option v-if="row.materialId && !inlineMaterials(row).some((item) => idOf(item) === row.materialId)" :value="row.materialId" :label="row.materialCode" disabled />
                   <el-option v-for="material in inlineMaterials(row)" :key="idOf(material)" :value="idOf(material)" :label="material.code"><div class="delivery-option-main"><span>{{ material.name }}</span><small>{{ material.code }}</small></div><small class="option-spec">{{ material.specification }}</small></el-option>
                 </el-select>
@@ -170,7 +170,7 @@
         </div>
       </footer>
     </div>
-    <DeliveryMaterialPicker v-model="pickerOpen" :materials="materials" :categories="categoryTree" :loading="rowsLoading" @confirm="appendMaterials" />
+    <DeliveryMaterialPicker v-model="pickerOpen" :materials="materials" :categories="categoryTree" :loading="rowsLoading || optionsLoading" @confirm="appendMaterials" />
     <el-dialog v-model="reReviewDialog.open" title="复审确认" width="480px" :close-on-click-modal="false" :close-on-press-escape="!actionLoading && !batchLoading" :show-close="!actionLoading && !batchLoading">
       <p>是否确定复审所选单据？</p>
       <p>已选中{{ reReviewDialog.targets.length }}条数据</p>
@@ -620,14 +620,31 @@ function inlineMaterials(row) {
 function bindingLabel(binding) {
   return binding.name || unitNames.value.get(binding.unitId) || `单位 #${binding.unitId}`
 }
-async function loadOptions() {
-  if (optionsLoading.value) return
+let optionsPromise
+let optionsSequence = 0
+function loadOptions() {
+  if (optionsPromise) return optionsPromise
+  const sequence = ++optionsSequence
   optionsLoading.value = true
-  try {
-    const [brandRows, categoryRows, materialRows, unitRows] = await Promise.all(['brands', 'categories', 'materials', 'units'].map(allOptions))
-    brands.value = brandRows; categories.value = categoryRows; materials.value = materialRows; units.value = unitRows
-    optionsReady.value = true
-  } catch (error) { showError(error) } finally { optionsLoading.value = false }
+  optionsReady.value = false
+  brands.value = []; categories.value = []; materials.value = []; units.value = []
+  optionsPromise = Promise.all(['brands', 'categories', 'materials', 'units'].map(allOptions))
+    .then(([brandRows, categoryRows, materialRows, unitRows]) => {
+      if (sequence !== optionsSequence) return false
+      brands.value = brandRows; categories.value = categoryRows; materials.value = materialRows; units.value = unitRows
+      optionsReady.value = true
+      return true
+    }).catch((error) => {
+      if (sequence === optionsSequence) showError(error)
+      return false
+    }).finally(() => {
+      if (sequence === optionsSequence) { optionsLoading.value = false; optionsPromise = undefined }
+    })
+  return optionsPromise
+}
+function openMaterialPicker() {
+  pickerOpen.value = true
+  loadOptions()
 }
 function changeSort({ prop, order }) {
   if (!prop && !order) return
@@ -968,12 +985,14 @@ function filterBrands(query) {
   customerSearch.value = query
 }
 function handleBrandVisibility(visible) {
+  if (visible) loadOptions()
   if (!visible) customerSearch.value = ''
 }
 function openSelect(select) {
   nextTick(() => { if (select) select.expanded = true })
 }
 function openMaterialSelect(row) {
+  loadOptions()
   row.materialOpen = true
   openSelect(cellRefs.get(`${row.rowKey}:material`))
 }
@@ -1449,6 +1468,7 @@ onActivated(() => {
     restoreListState()
     restoreRouteEditor()
     loadList()
+    loadOptions()
   }
   activatedOnce = true
 })
@@ -1465,6 +1485,10 @@ watch(() => idOf(userStore.userInfo), () => {
   editorReady = false
   ++editorSequence
   stateAccount = accountKey()
+  ++optionsSequence
+  optionsPromise = undefined
+  optionsReady.value = false; optionsLoading.value = false
+  brands.value = []; categories.value = []; materials.value = []; units.value = []
   resetEditor()
   editorOpen.value = false
   saving.value = false; actionLoading.value = false; batchLoading.value = ''
@@ -1473,7 +1497,7 @@ watch(() => idOf(userStore.userInfo), () => {
   notes.value = []; selectedNotes.value = []; total.value = 0
   ++listSequence
   loadColumnWidths(tableWidthKey)
-  if (stateAccount && currentView()) { loadList(); restoreRouteEditor() }
+  if (stateAccount && currentView()) { loadList(); loadOptions(); restoreRouteEditor() }
 })
 onMounted(() => { loadList(); loadOptions(); loadDepartments(); loadUsers(); loadColumnWidths(tableWidthKey) })
 watch(() => [route.query.whDelivery, route.query.whId, route.query.whNew], restoreRouteEditor, { immediate: true })
