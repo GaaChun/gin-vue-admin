@@ -132,10 +132,10 @@ go run .
 cd web
 
 # 安装依赖
-npm install
+corepack pnpm install
 
 # 启动web项目
-npm run serve
+corepack pnpm run serve
 ```
 
 本地构建前端并生成压缩包：

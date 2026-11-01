@@ -27,6 +27,11 @@
       <div class="gva-btn-list">
         <el-button type="primary" :disabled="!optionsReady || editorLoading" @click="openNew">新建送货单</el-button>
         <el-button :loading="listLoading" @click="loadList">刷新</el-button>
+        <el-button data-action="delivery-template" :loading="fileBusy" :disabled="fileBusy" @click="runFileAction('template')">下载模板</el-button>
+        <el-upload accept=".xlsx" :show-file-list="false" :before-upload="beforeImport" :http-request="handleImport" :disabled="fileBusy">
+          <el-button data-action="delivery-import" :loading="fileBusy" :disabled="fileBusy">导入 Excel</el-button>
+        </el-upload>
+        <el-button data-action="delivery-export" :loading="fileBusy" :disabled="fileBusy" @click="runFileAction('export')">导出筛选全部</el-button>
         <el-button v-if="!optionsReady" :loading="optionsLoading" @click="loadOptions">重新加载候选资料</el-button>
         <el-button data-action="review-selected" type="success" :disabled="!selectedDrafts.length || actionLoading" :loading="batchLoading === 'review'" @click="batchTransition('review')">审核</el-button>
         <el-button data-action="unreview-selected" type="warning" :disabled="!selectedReviewed.length || actionLoading" :loading="batchLoading === 'unreview'" @click="batchTransition('unreview')">反审核</el-button>
@@ -35,6 +40,7 @@
         <el-button data-action="delete-selected" type="danger" :disabled="!selectedDrafts.length || actionLoading" :loading="batchLoading === 'delete'" @click="batchTransition('delete')">删除</el-button>
         <el-button @click="router.push({ name: 'warehouseDeliveryDisplaySettings' })">单据展示设置</el-button>
       </div>
+      <p class="editor-hint">仅支持非空 .xlsx 文件，最大 20MiB。导入按单号替换未审核单据的全部明细，任一行失败整份文件回滚；导出包含当前筛选全部单据，不限于已选项。</p>
       <el-alert v-if="listError" :title="listError" type="error" show-icon :closable="false" />
       <el-table :key="`${displaySettings.list.columns.join(',')}:${displaySettings.list.showActions}`" ref="listTable" v-loading="listLoading" :data="notes" :row-key="idOf" border size="small" :default-sort="sortBy ? { prop: sortBy, order: sortOrder === 'asc' ? 'ascending' : 'descending' } : undefined" @sort-change="changeSort" @header-dragend="onHeaderDragEnd" @selection-change="selectionChanged" @row-dblclick="openExisting($event)">
         <el-table-column type="selection" column-key="__selection" :width="columnWidths.__selection || 48" :selectable="selectableNote" />
@@ -196,6 +202,11 @@
         <el-button type="danger" :disabled="closePromptSaving" @click="finishClosePrompt(true)">确定</el-button>
       </template>
     </el-dialog>
+    <el-dialog v-model="importErrorsVisible" title="导入失败：整份文件未提交" width="min(95%, 900px)">
+      <el-alert :title="importErrorMessage" type="error" :closable="false" />
+      <el-table :data="importErrors" border><el-table-column prop="sheet" label="工作表" /><el-table-column prop="row" label="行" width="75" /><el-table-column prop="column" label="列" /><el-table-column prop="message" label="原因" min-width="250" /></el-table>
+      <template #footer><el-button @click="importErrorsVisible = false">关闭</el-button></template>
+    </el-dialog>
   </div>
 </template>
 
@@ -209,6 +220,7 @@ import { getUserList, setSelfSetting } from '@/api/user'
 import { useUserStore } from '@/pinia/modules/user'
 import { allOptions, idOf, pageSequenceNumber, request, showError } from '../api/common'
 import { reserveMasterCode, saveMaster, suggestMasterMnemonic } from '../api/master'
+import { downloadDeliveryTemplate, exportDelivery, importDelivery } from '../api/delivery'
 import { useTableWidths } from '../use-table-widths'
 import { DISPLAY_SETTING_KEY, FILTER_FIELDS, LIST_FIELDS, DETAIL_FIELDS, normalizeDisplaySettings, getDefaultDateRange } from '../delivery-display'
 import { calculateAmount, decimalError, deliveryCellTarget, deliveryForwardTarget, formatScaled, parseScaled, settleDeliveryNumber, trimDecimal, updateDeliveryNumber } from '../delivery-input'
@@ -229,6 +241,10 @@ const optionsReady = ref(false)
 const optionsLoading = ref(false)
 const listLoading = ref(false)
 const listError = ref('')
+const fileBusy = ref(false)
+const importErrorsVisible = ref(false)
+const importErrors = ref([])
+const importErrorMessage = ref('')
 const page = ref(1)
 const pageSize = ref(20)
 const total = ref(0)
@@ -646,17 +662,62 @@ function onHeaderDragEnd(newWidth, oldWidth, column) {
 function onDetailHeaderDragEnd(newWidth, _oldWidth, column) {
   return saveColumnWidth('detail', newWidth, column)
 }
-async function loadList() {
-  const sequence = ++listSequence
-  listLoading.value = true
-  listError.value = ''
-  const params = { page: page.value, pageSize: pageSize.value, number: filters.number.trim() || undefined, brandId: filters.brandId || undefined, materialIds: filters.materialIds.length ? filters.materialIds.join(',') : undefined, status: filters.status || undefined, department: filters.department.trim() || undefined, detailRemark: filters.detailRemark.trim() || undefined, createdBy: filters.createdBy.trim() || undefined, updatedBy: filters.updatedBy.trim() || undefined, reviewedBy: filters.reviewedBy.trim() || undefined, ...(sortBy.value ? { sortBy: sortBy.value, sortOrder: sortOrder.value } : {}) }
+function buildDeliveryQuery() {
+  const params = { number: filters.number.trim() || undefined, brandId: filters.brandId || undefined, materialIds: filters.materialIds.length ? filters.materialIds.join(',') : undefined, status: filters.status || undefined, department: filters.department.trim() || undefined, detailRemark: filters.detailRemark.trim() || undefined, createdBy: filters.createdBy.trim() || undefined, updatedBy: filters.updatedBy.trim() || undefined, reviewedBy: filters.reviewedBy.trim() || undefined, ...(sortBy.value ? { sortBy: sortBy.value, sortOrder: sortOrder.value } : {}) }
   for (const [field, from, to] of [['dates', 'deliveredFrom', 'deliveredTo'], ['createdAt', 'createdFrom', 'createdTo'], ['updatedAt', 'updatedFrom', 'updatedTo'], ['reviewedAt', 'reviewedFrom', 'reviewedTo']]) {
     if (filters[field]?.length === 2) {
       params[from] = `${filters[field][0]}T00:00:00+08:00`
       params[to] = new Date(new Date(`${filters[field][1]}T00:00:00+08:00`).getTime() + 86400000).toISOString()
     }
   }
+  return params
+}
+function beforeImport(file) {
+  if (fileBusy.value) return false
+  if (!/\.xlsx$/i.test(file.name)) { ElMessage.error('请选择 .xlsx 文件'); return false }
+  if (!file.size || file.size > 20 * 1024 * 1024) { ElMessage.error('Excel 文件必须为非空文件且不超过 20MiB'); return false }
+  return true
+}
+function collectImportErrors(business) {
+  const collected = []
+  function walk(item) {
+    if (item?.errors?.length) item.errors.forEach(walk)
+    else collected.push({ sheet: item?.sheet || '—', row: item?.row || item?.lineNo || '—', column: item?.column || item?.field || '—', message: item?.reason || item?.message || importErrorMessage.value })
+  }
+  walk(business)
+  return collected
+}
+async function handleImport(options) {
+  if (fileBusy.value || !beforeImport(options.file)) return
+  fileBusy.value = true
+  try {
+    await ElMessageBox.confirm('空单号将新建送货单并生成正式单号；非空单号仅更新已存在的未审核单据，并替换该单据的全部明细。未知单号或已审核单据不可覆盖。任一行失败整份文件回滚。是否继续？', '导入确认', { type: 'warning', confirmButtonText: '开始导入', cancelButtonText: '取消' })
+    const result = await importDelivery(options.file)
+    options.onSuccess(result)
+    ElMessage.success(`导入成功：新增 ${result.createdCount || 0} 张，更新 ${result.updatedCount || 0} 张`)
+    await loadList()
+  } catch (error) {
+    if (error === 'cancel' || error === 'close') return
+    options.onError(error)
+    importErrorMessage.value = error.message || '导入失败'
+    importErrors.value = collectImportErrors(error.business || error.response?.data?.data || {})
+    importErrorsVisible.value = true
+    showError(error)
+  } finally { fileBusy.value = false }
+}
+async function runFileAction(action) {
+  if (fileBusy.value) return
+  fileBusy.value = true
+  try {
+    if (action === 'template') await downloadDeliveryTemplate()
+    else await exportDelivery(buildDeliveryQuery())
+  } catch (error) { showError(error) } finally { fileBusy.value = false }
+}
+async function loadList() {
+  const sequence = ++listSequence
+  listLoading.value = true
+  listError.value = ''
+  const params = { ...buildDeliveryQuery(), page: page.value, pageSize: pageSize.value }
   try {
     const data = await request({ url: `${base}/list`, method: 'get', params })
     if (sequence !== listSequence) return

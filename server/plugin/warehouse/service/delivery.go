@@ -262,7 +262,20 @@ func (s *DeliveryService) Detail(ctx context.Context, id uint) (*DeliveryDetail,
 func (s *DeliveryService) List(ctx context.Context, query req.DeliveryListQuery) (resp.Page[model.DeliveryNote], error) {
 	query.PageQuery = query.PageQuery.WithDefaults()
 	result := resp.Page[model.DeliveryNote]{Page: query.Page, PageSize: query.PageSize}
-	db := s.db.WithContext(ctx).Model(&model.DeliveryNote{})
+	db, err := deliveryListDB(s.db.WithContext(ctx), query)
+	if err != nil {
+		return result, err
+	}
+	if err := db.Count(&result.Total).Error; err != nil {
+		return result, err
+	}
+	err = db.Offset((query.Page - 1) * query.PageSize).Limit(query.PageSize).Find(&result.List).Error
+	return result, err
+}
+
+// deliveryListDB is the unpaginated list projection shared by list and Excel export.
+func deliveryListDB(db *gorm.DB, query req.DeliveryListQuery) (*gorm.DB, error) {
+	db = db.Model(&model.DeliveryNote{})
 	if query.BrandID != nil {
 		db = db.Where("brand_id = ?", *query.BrandID)
 	}
@@ -277,7 +290,7 @@ func (s *DeliveryService) List(ctx context.Context, query req.DeliveryListQuery)
 		for _, raw := range strings.Split(query.MaterialIDs, ",") {
 			id, err := strconv.ParseUint(raw, 10, strconv.IntSize)
 			if err != nil || id == 0 {
-				return result, domainError(ValidationFailed, "物料ID必须为正整数", "materialIds")
+				return nil, domainError(ValidationFailed, "物料ID必须为正整数", "materialIds")
 			}
 			ids = append(ids, uint(id))
 		}
@@ -324,9 +337,6 @@ func (s *DeliveryService) List(ctx context.Context, query req.DeliveryListQuery)
 	if keyword := strings.TrimSpace(query.ReviewedBy); keyword != "" {
 		db = db.Where("COALESCE((SELECT nick_name FROM sys_users WHERE sys_users.id = wh_delivery_notes.reviewed_by), reviewed_by_name_snapshot, '') LIKE ?", "%"+keyword+"%")
 	}
-	if err := db.Count(&result.Total).Error; err != nil {
-		return result, err
-	}
 	order := "delivered_at DESC, id DESC"
 	if query.SortBy != "" || query.SortOrder != "" {
 		var err error
@@ -335,11 +345,10 @@ func (s *DeliveryService) List(ctx context.Context, query req.DeliveryListQuery)
 		columns["updatedAt"] = "updated_at"
 		order, err = resolveMasterOrder(query.SortQuery, columns)
 		if err != nil {
-			return result, err
+			return nil, err
 		}
 	}
-	err := db.Select("wh_delivery_notes.*, COALESCE((SELECT name FROM wh_brands WHERE wh_brands.id = wh_delivery_notes.brand_id AND wh_brands.deleted_at IS NULL), wh_delivery_notes.brand_name_snapshot) AS brand_name, COALESCE((SELECT nick_name FROM sys_users WHERE sys_users.id = wh_delivery_notes.updated_by), '') AS updated_by_name").Order(order).Offset((query.Page - 1) * query.PageSize).Limit(query.PageSize).Find(&result.List).Error
-	return result, err
+	return db.Select("wh_delivery_notes.*, COALESCE((SELECT name FROM wh_brands WHERE wh_brands.id = wh_delivery_notes.brand_id AND wh_brands.deleted_at IS NULL), wh_delivery_notes.brand_name_snapshot) AS brand_name, COALESCE((SELECT nick_name FROM sys_users WHERE sys_users.id = wh_delivery_notes.updated_by), '') AS updated_by_name").Order(order), nil
 }
 
 // Departments returns distinct, nonblank department values from delivery notes.

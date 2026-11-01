@@ -7,6 +7,7 @@ import { fmtTitle } from '@/utils/fmtRouterTitle'
 
 const mocks = vi.hoisted(() => ({
   request: vi.fn(),
+  download: vi.fn(async () => {}),
   allOptions: vi.fn(),
   showError: vi.fn(),
   push: vi.fn(),
@@ -24,6 +25,7 @@ vi.mock('vue-router', () => ({
 }))
 vi.mock('../api/common', () => ({
   request: mocks.request,
+  download: mocks.download,
   allOptions: mocks.allOptions,
   idOf: value => value?.ID ?? value?.id,
   pageSequenceNumber: (index, page, pageSize) => (page - 1) * pageSize + index + 1,
@@ -542,7 +544,7 @@ async function mountEditableDelivery(status = 'draft') {
     throw new Error(`Unexpected request: ${url}`)
   })
   wrapper = mount(Delivery, { global: { stubs: {
-    'el-table': { props: ['data'], template: '<div><slot /></div>' },
+    'el-table': { name: 'DeliveryTableStub', props: ['data'], template: '<div><slot /></div>' },
     'el-table-column': { template: '<div />' },
     'el-dialog': { props: ['modelValue'], template: '<div v-if="modelValue"><slot /><slot name="footer" /></div>' }
   } } })
@@ -1285,4 +1287,154 @@ it('creates a new document on line completion and carries the next blank row to 
   expect(draft.rows[0].id).toBe(1)
   expect(draft.rows[1].materialId).toBeUndefined()
   expect(draft.focusRow).toBe(1)
+})
+
+it('downloads the real delivery template and exports every filter and sort without pagination or selected-note limits', async () => {
+  mocks.routeQuery = {}
+  const state = await mountEditableDelivery()
+  await wrapper.find('[data-action="delivery-template"]').trigger('click')
+  await flushPromises()
+  expect(mocks.download).toHaveBeenCalledWith({ url: '/warehouse/delivery/template', method: 'get' }, '送货单导入模板.xlsx')
+
+  Object.assign(state.filters, {
+    number: '  SK10  ', dates: ['2026-10-01', '2026-10-31'],
+    brandId: 2, materialIds: [7, 9], status: 'reviewed', department: '  配送  ', detailRemark: '  急送  ',
+    createdBy: '  创建人  ', updatedBy: '  修改人  ', reviewedBy: '  审核人  ',
+    createdAt: ['2026-10-01', '2026-10-02'], updatedAt: ['2026-10-03', '2026-10-04'], reviewedAt: ['2026-10-05', '2026-10-06']
+  })
+  state.sortBy = 'totalAmount'
+  state.sortOrder = 'desc'
+  state.page = 4
+  state.pageSize = 50
+  await state.loadList()
+  const listParams = mocks.request.mock.calls.filter(([config]) => config.url === '/warehouse/delivery/list').at(-1)[0].params
+  state.selectedNotes = [{ id: 999, status: 'draft' }]
+  await wrapper.find('[data-action="delivery-export"]').trigger('click')
+  await flushPromises()
+  const [config, filename] = mocks.download.mock.calls.at(-1)
+  expect(config).toEqual({
+    url: '/warehouse/delivery/export', method: 'get',
+    params: {
+      number: 'SK10', brandId: 2, materialIds: '7,9', status: 'reviewed', department: '配送', detailRemark: '急送',
+      createdBy: '创建人', updatedBy: '修改人', reviewedBy: '审核人', sortBy: 'totalAmount', sortOrder: 'desc',
+      deliveredFrom: '2026-10-01T00:00:00+08:00', deliveredTo: '2026-10-31T16:00:00.000Z',
+      createdFrom: '2026-10-01T00:00:00+08:00', createdTo: '2026-10-02T16:00:00.000Z',
+      updatedFrom: '2026-10-03T00:00:00+08:00', updatedTo: '2026-10-04T16:00:00.000Z',
+      reviewedFrom: '2026-10-05T00:00:00+08:00', reviewedTo: '2026-10-06T16:00:00.000Z'
+    }
+  })
+  const { page, pageSize, ...unpagedListParams } = listParams
+  expect(page).toBe(4)
+  expect(pageSize).toBe(50)
+  expect(config.params).toEqual(unpagedListParams)
+  expect(filename).toBe('送货单.xlsx')
+})
+
+it('rejects non-xlsx, empty and oversized imports before sending a request', async () => {
+  const state = await mountEditableDelivery()
+  const onSuccess = vi.fn()
+  const onError = vi.fn()
+  mocks.request.mockClear()
+  for (const file of [{ name: 'data.xls', size: 1 }, { name: 'data.xlsx', size: 0 }, { name: 'data.xlsx', size: 20 * 1024 * 1024 + 1 }]) {
+    expect(state.beforeImport(file)).toBe(false)
+    await state.handleImport({ file, onSuccess, onError })
+  }
+  expect(state.beforeImport({ name: 'data.XLSX', size: 20 * 1024 * 1024 })).toBe(true)
+  expect(ElMessage.error).toHaveBeenCalledWith('请选择 .xlsx 文件')
+  expect(ElMessage.error).toHaveBeenCalledWith('Excel 文件必须为非空文件且不超过 20MiB')
+  expect(ElMessageBox.confirm).not.toHaveBeenCalled()
+  expect(mocks.request).not.toHaveBeenCalled()
+  expect(state.fileBusy).toBe(false)
+})
+
+it('confirms replacement before uploading multipart Excel, prevents duplicate file actions and preserves other editing drafts', async () => {
+  mocks.routeQuery = {}
+  const state = await mountEditableDelivery()
+  sessionStorage.setItem('warehouse.delivery.1.draft.10', JSON.stringify({ form: { department: '未保存的部门' } }))
+  sessionStorage.setItem('warehouse.delivery.1.draft.new', JSON.stringify({ form: { department: '另一个新单' } }))
+  const existingDraft = sessionStorage.getItem('warehouse.delivery.1.draft.10')
+  const newDraft = sessionStorage.getItem('warehouse.delivery.1.draft.new')
+  const backend = mocks.request.getMockImplementation()
+  const result = { createdCount: 2, updatedCount: 1 }
+  mocks.request.mockImplementation(async config => {
+    if (config.url === '/warehouse/delivery/import') return result
+    if (config.url === '/warehouse/delivery/list') return { list: [{ id: 30, number: 'IMPORTED', status: 'draft' }], total: 1, page: 1, pageSize: 20 }
+    return backend(config)
+  })
+  let accept
+  ElMessageBox.confirm.mockImplementationOnce(() => new Promise(resolve => { accept = resolve }))
+  const file = new File(['workbook'], '送货单.xlsx')
+  const onSuccess = vi.fn()
+  const onError = vi.fn()
+  mocks.request.mockClear()
+  const importing = state.handleImport({ file, onSuccess, onError })
+  await flushPromises()
+  expect(state.fileBusy).toBe(true)
+  expect(mocks.request).not.toHaveBeenCalled()
+  expect(ElMessageBox.confirm).toHaveBeenCalledWith(
+    expect.stringMatching(/未审核单据.*替换该单据的全部明细.*整份文件回滚/),
+    '导入确认', expect.objectContaining({ type: 'warning', confirmButtonText: '开始导入' })
+  )
+  expect(wrapper.find('[data-action="delivery-import"]').attributes('disabled')).toBe('true')
+  await state.handleImport({ file, onSuccess, onError })
+  await state.runFileAction('template')
+  await state.runFileAction('export')
+  expect(ElMessageBox.confirm).toHaveBeenCalledTimes(1)
+  expect(mocks.download).not.toHaveBeenCalled()
+  accept()
+  await importing
+  const imports = mocks.request.mock.calls.filter(([config]) => config.url === '/warehouse/delivery/import')
+  expect(imports).toHaveLength(1)
+  expect(imports[0][0]).toMatchObject({ url: '/warehouse/delivery/import', method: 'post' })
+  expect(imports[0][0].data).toBeInstanceOf(FormData)
+  expect(imports[0][0].data.get('file')).toBe(file)
+  expect(onSuccess).toHaveBeenCalledWith(result)
+  expect(onError).not.toHaveBeenCalled()
+  expect(ElMessage.success).toHaveBeenCalledWith('导入成功：新增 2 张，更新 1 张')
+  expect(state.notes).toEqual([{ id: 30, number: 'IMPORTED', status: 'draft' }])
+  expect(sessionStorage.getItem('warehouse.delivery.1.draft.10')).toBe(existingDraft)
+  expect(sessionStorage.getItem('warehouse.delivery.1.draft.new')).toBe(newDraft)
+  expect(state.fileBusy).toBe(false)
+})
+
+it('cancels import without uploading or displaying a failure dialog', async () => {
+  const state = await mountEditableDelivery()
+  ElMessageBox.confirm.mockRejectedValueOnce('cancel')
+  mocks.request.mockClear()
+  const onError = vi.fn()
+  await state.handleImport({ file: new File(['workbook'], 'data.xlsx'), onSuccess: vi.fn(), onError })
+  expect(mocks.request).not.toHaveBeenCalled()
+  expect(onError).not.toHaveBeenCalled()
+  expect(state.importErrorsVisible).toBe(false)
+  expect(state.fileBusy).toBe(false)
+})
+
+it('shows sheet, line and column errors in the rollback dialog without refreshing or discarding local edits', async () => {
+  const state = await mountEditableDelivery()
+  state.form.department = '尚未保存'
+  const error = Object.assign(new Error('Excel 数据有误'), { business: { errors: [
+    { sheet: '送货单', lineNo: 3, column: '送货单号', message: '已审核单据不可覆盖' },
+    { errors: [{ sheet: '送货明细', lineNo: 7, column: '物料编号', message: '物料不存在' }] }
+  ] } })
+  const backend = mocks.request.getMockImplementation()
+  mocks.request.mockImplementation(config => config.url === '/warehouse/delivery/import' ? Promise.reject(error) : backend(config))
+  mocks.request.mockClear()
+  const onSuccess = vi.fn()
+  const onError = vi.fn()
+  await state.handleImport({ file: new File(['workbook'], 'data.xlsx'), onSuccess, onError })
+  await flushPromises()
+  expect(state.importErrorsVisible).toBe(true)
+  expect(state.importErrorMessage).toBe('Excel 数据有误')
+  expect(state.importErrors).toEqual([
+    { sheet: '送货单', row: 3, column: '送货单号', message: '已审核单据不可覆盖' },
+    { sheet: '送货明细', row: 7, column: '物料编号', message: '物料不存在' }
+  ])
+  const dialog = wrapper.find('[title="导入失败：整份文件未提交"]')
+  expect(dialog.exists()).toBe(true)
+  expect(dialog.findComponent({ name: 'DeliveryTableStub' }).props('data')).toEqual(state.importErrors)
+  expect(onError).toHaveBeenCalledWith(error)
+  expect(onSuccess).not.toHaveBeenCalled()
+  expect(mocks.request.mock.calls.map(([config]) => config.url)).toEqual(['/warehouse/delivery/import'])
+  expect(state.form.department).toBe('尚未保存')
+  expect(state.fileBusy).toBe(false)
 })

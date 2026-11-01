@@ -1,6 +1,6 @@
 # Warehouse 前后端契约（部分已落地）
 
-> 单位、品牌、类别及助记符建议已有业务 HTTP 端点和 Swagger；物料、送货单、对账、方案、图片和所有 Excel 端点仍为 planned。本文中的 planned 路径不是可调用接口，实际 API 以已注册路由与 Swagger 为准。
+> 各能力的可用状态见“资源契约与实现状态”；实际 API 以已注册路由为准。送货单及基础资料 Excel 模板、导入、导出均已接入业务端点。
 
 ## 通用响应与分页
 
@@ -99,7 +99,7 @@
 | 送货单 | `POST /delivery/reserveNumber`；`GET /delivery/list`、`/detail?id=`；`POST /create`、`PUT /update`、`DELETE /delete`；`POST /review`、`/unreview` | 已落地。预占返回正式号和 token，不创建空单；创建消费 token。更新按明细 ID 保留快照，跨品牌或已审核均整单拒绝。 |
 | 单据动作 | `POST /delivery/reserveNumber`、`/review`、`/unreview` | 审核与反审核接收 `{id,version?}`；预占单号仅由后端生成。 |
 | 录单候选 | 当前使用 `/master/brands/list`、`/master/categories/list`、`/master/units/list`、`/master/materials/list` 与 `/master/materials/detail` | 录单角色须有这些只读权限；候选仅按当前表头品牌展示。专用 `/delivery/materialOptions`、`/brandOptions` 未实现。 |
-| 送货单 Excel | `GET /delivery/template`、`POST /delivery/import`、`GET /delivery/export` | planned，尚未实现，不在页面显示伪操作入口。 |
+| 送货单 Excel | `GET /delivery/template`、`POST /delivery/import`、`GET /delivery/export` | 已落地。导入 multipart `file`（`.xlsx`，最大20MiB），返回 `{createdCount,updatedCount}`；空单号新建，非空单号仅更新已存在未审核单据，整文件事务回滚。导出使用列表全部筛选和排序，忽略分页。 |
 | 对账 | `GET /reconciliation/columns`、`/options`；`POST /reconciliation/query`、`/export`、`/printData` | 已接入数据库已审核快照。查询分页，导出 xlsx，打印返回全量 `{projection,filterDescription,summaryLines,title}`。 |
 | 方案 | `GET /schemes/list`、`/detail?id=`；`POST /schemes/create`、`/publish`；`PUT /schemes/update`、`DELETE /schemes/delete` | 持久化个人/共享方案，仅保存有序列集合，不保存筛选。共享增改删及范围变更额外校验 `POST /warehouse/schemes/publish` 权限。列表返回 `permissions:{create,update,delete,shared}`。 |
 
@@ -162,6 +162,18 @@
 失败物料文件：`物料单位` 出现主表不存在的物料编号，或省略仍被送货明细引用的绑定。整份文件不提交，已解析的其他合法行也不保留。
 
 导入顺序固定为单位→品牌→类别→物料。空白规格/别名/图片文件 ID 清空旧值；版本号空白表示不校验，`0` 非法。
+
+### 送货单 Excel
+
+- 列表提供“下载模板、导入Excel、导出Excel”，下载和上传均走登录态与各自 Casbin 权限；后端启动注册 API 元数据，部署后需为录单角色分配 `/warehouse/delivery/template`（GET）、`/import`（POST）、`/export`（GET）。
+- 模板含 `送货单`、`送货明细` 两张数据表及填写说明。`送货单` 列：`单据标识*、送货单号、客户编号*、部门、送货日期*、版本号`；`送货明细` 列：`单据标识*、物料编号*、单位名称*、数量*、单价*、金额、备注、明细ID`。
+- 单据标识是文件内的分组键，必须在主表唯一，明细必须引用主表已声明的标识。新增多张单据时使用不同标识，送货单号留空；系统生成正式编号。非空单号必须已存在且未审核，未知单号不作为新单创建。
+- 日期填写 `YYYY-MM-DD`，按上海日期解释。客户和物料使用编号定位，单位使用名称；未知资料不自动创建。数量、单价支持0和最多4位小数，金额最多2位；金额留空由数量×单价计算，填写金额遵循录单页金额反算规则。
+- 更新导入替换该单全部明细，未列出的明细会移除；版本号非空时必须与当前版本一致。导出包含版本号，建议保留以避免覆盖他人修改。已审核、已复审单据可导出但禁止导入覆盖。
+- 导出填写可选的 `明细ID`，更新时建议保留，以便相同物料多行和行重排仍准确关联原明细及快照。ID必须属于该送货单；新增行和新建单据应留空，不能跨单据复用明细ID。
+- 导出使用当前筛选和排序的完整单据集合，不受当前页或勾选行限制；物料或明细备注筛选只决定选中哪些单据，入选单据的全部有效明细均导出。
+- 任何解析、引用、状态、版本或业务校验失败整文件回滚，返回工作表、行号、列及原因，不产生部分成功单据。编号和其他审计字段仍由后端维护。
+
 
 ## 错误响应
 
