@@ -238,6 +238,8 @@ function confirm() {
 .picker-transfer { display: flex; flex-direction: column; justify-content: center; gap: 12px; align-self: stretch; }
 .picker-transfer .el-button { width: 52px; margin: 0; padding: 8px; font-weight: 600; }
 .picker-panel :deep(.picker-checked-row) { --el-table-tr-bg-color: var(--el-color-primary-light-9); }
+.picker-panel :deep(.el-table .el-checkbox__inner) { width: 16px; height: 16px; }
+.picker-panel :deep(.el-table .el-checkbox__inner::after) { width: 4px; height: 8px; left: 50%; top: 50%; }
 @media (max-width: 900px) {
   .picker-layout { gap: 8px; grid-template-columns: minmax(0, 1fr) 44px minmax(0, 1fr); }
   .picker-panel { padding: 8px; }

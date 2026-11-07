@@ -56,6 +56,8 @@
       </div>
       <el-table
         :data="tableData"
+        :row-class-name="rowClassName"
+        @row-click="toggleRow"
         @sort-change="sortChange"
         @selection-change="handleSelectionChange"
       >
@@ -436,6 +438,7 @@
 </template>
 
 <script setup>
+  import { useToggleTableRow } from '@/utils/use-toggle-table-row'
   import {
     getApiById,
     getApiList,
@@ -465,6 +468,7 @@
   defineOptions({
     name: 'Api'
   })
+  const { rowClassName, toggleRow } = useToggleTableRow()
 
   const appStore = useAppStore()
 

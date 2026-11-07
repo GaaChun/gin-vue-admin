@@ -9,6 +9,21 @@
   filter: invert(80%);
 }
 
+.html-eye-care::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+  pointer-events: none;
+  background: rgba(255, 196, 86, var(--eye-care-opacity, 0.09));
+}
+
+@media print {
+  .html-eye-care::after {
+    display: none;
+  }
+}
+
 .gva-table-box {
   @apply p-4 bg-white text-slate-700 dark:text-slate-400 dark:bg-slate-900 rounded my-2;
   .el-table {

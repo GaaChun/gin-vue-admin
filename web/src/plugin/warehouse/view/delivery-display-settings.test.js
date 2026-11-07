@@ -29,6 +29,17 @@ it('keeps drafts local until successful self-setting persistence and preserves u
   expect(mocks.user.userInfo.originSetting[DISPLAY_SETTING_KEY].list.showActions).toBe(false)
   expect(state.dirty).toBe(false)
 })
+it('persists the report date default independently of the delivery list setting', async () => {
+  const state = mountSettings()
+  state.draft.dateDefault = 'today'
+  state.draft.reconciliation.dateDefault = 'last7'
+  mocks.setSelfSetting.mockResolvedValue({ code: 0 })
+  await state.save()
+  expect(mocks.user.userInfo.originSetting[DISPLAY_SETTING_KEY]).toMatchObject({
+    dateDefault: 'today',
+    reconciliation: { dateDefault: 'last7' }
+  })
+})
 it('retains the draft and persisted settings when save fails', async () => {
   const state = mountSettings()
   state.draft.list.columns = []

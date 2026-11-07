@@ -36,7 +36,7 @@
         </div>
         <div v-if="isMaterial && search.categoryId" class="filter-hint">当前类别：{{ categoryName(search.categoryId) }}（含全部后代）</div>
         <div v-if="isCategory" class="filter-hint">树表按顶级分支分页；搜索保留匹配节点的上级路径。</div>
-        <el-table :key="resource" v-loading="loading" :data="rows" :row-key="idOf" :tree-props="{ children: 'children' }" default-expand-all border size="small" @sort-change="changeSort" @header-dragend="onHeaderDragEnd" @row-dblclick="openEditor($event)">
+        <el-table :key="resource" v-loading="loading" :data="rows" :row-key="idOf" :row-class-name="rowClassName" :tree-props="{ children: 'children' }" default-expand-all border size="small" @sort-change="changeSort" @header-dragend="onHeaderDragEnd" @row-click="toggleRow" @row-dblclick="openEditor($event)">
           <el-table-column type="index" column-key="__index" label="序号" :width="columnWidths.__index || 65" align="center" :index="pageIndex" />
           <el-table-column v-if="resource !== 'units'" prop="code" label="编号" :width="columnWidths.code" min-width="145" sortable="custom" />
           <el-table-column prop="name" :label="`${title}名称`" :width="columnWidths.name" min-width="170" show-overflow-tooltip sortable="custom" />
@@ -155,12 +155,14 @@ import { formatDate } from '@/utils/format'
 import { getUrl } from '@/utils/image'
 import { useUserStore } from '@/pinia/modules/user'
 import { accountIdentity, savedMasterRoute } from '@/utils/route-state'
+import { useToggleTableRow } from '@/utils/use-toggle-table-row'
 import { masterEditorValues } from '../master-editor'
 import { matchesMasterKeyword } from '../master-search'
 import { allOptions, idOf, pageSequenceNumber, showError } from '../api/common'
 import { deleteMaster, detailMaster, downloadMasterTemplate, exportMaster, getCategoryTree, importMaster, listMaster, reserveMasterCode, saveMaster, suggestMasterMnemonic, uploadMasterImage } from '../api/master'
 
 import { useTableWidths } from '../use-table-widths'
+const { rowClassName, toggleRow } = useToggleTableRow()
 const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()

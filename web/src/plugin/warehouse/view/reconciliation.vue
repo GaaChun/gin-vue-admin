@@ -39,7 +39,6 @@
             <el-button v-if="collapsed" text circle aria-label="展开报表方案操作面板" title="展开报表方案操作面板" :icon="Expand" @click="collapsed = false" />
             <div>
               <h2>对账表</h2>
-              <p>按所选单据状态统计送货单，客户名称显示当前资料名称</p>
             </div>
           </div>
           <div class="heading-actions">
@@ -54,7 +53,7 @@
                   <el-option v-for="scheme in schemeOptions" :key="idOf(scheme)" :label="scheme.name" :value="idOf(scheme)"><span>{{ scheme.name }}</span><small class="scheme-scope">{{ scheme.scope === 'shared' ? '共享' : '个人' }}</small></el-option>
                   <template #footer><el-pagination v-if="schemeTotal > 20" small layout="prev, pager, next" :total="schemeTotal" :page-size="20" :current-page="schemePage" @current-change="changeSchemePage" /><span v-else class="report-hint">方案只应用列设置</span></template>
                 </el-select>
-                <el-date-picker v-else-if="['deliveredRange', 'reviewedRange'].includes(field.key)" v-model="filters[field.key]" type="daterange" :shortcuts="dateShortcuts" value-format="YYYY-MM-DD" start-placeholder="开始日期" end-placeholder="结束日期（含）" />
+                <el-date-picker v-else-if="['deliveredRange', 'reviewedRange'].includes(field.key)" v-model="filters[field.key]" type="daterange" :default-value="previousAndCurrentMonth()" :shortcuts="dateShortcuts" popper-class="warehouse-date-popper" value-format="YYYY-MM-DD" start-placeholder="开始日期" end-placeholder="结束日期（含）" />
                 <el-select v-else-if="field.key === 'brandId'" v-model="filters.brandId" clearable filterable placeholder="全部客户">
                   <el-option v-for="item in options.brands" :key="item.id" :value="item.id" :label="item.name" />
                 </el-select>
@@ -73,7 +72,6 @@
             </template>
           </div>
           <div class="filter-actions">
-            <span class="filter-note">日期范围按北京时间；结束日期包含当天。</span>
             <div>
               <el-button v-if="displaySettings.reconciliation.filters.more.length" link @click="moreReportFiltersOpen = !moreReportFiltersOpen">{{ moreReportFiltersOpen ? '收起更多条件' : '更多条件' }}</el-button>
               <el-button link @click="router.push({ name: 'warehouseDeliveryDisplaySettings' })">查询条件设置</el-button>
@@ -108,11 +106,12 @@
           border
           stripe
           size="small"
-          :height="fullscreen ? '100%' : undefined"
-          :max-height="fullscreen ? undefined : 'calc(100vh - 430px)'"
+          height="100%"
           :show-summary="Boolean(lastQuery)"
           :summary-method="tableSummary"
           :header-cell-class-name="headerCellClass"
+          :row-class-name="rowClassName"
+          @row-click="toggleRow"
           @sort-change="changeReportSort"
           @header-dragend="onHeaderDragEnd"
           empty-text="无符合所选条件的数据"
@@ -158,7 +157,14 @@
         <el-form-item label="月份区间" required>
           <el-date-picker v-model="statementForm.months" type="monthrange" value-format="YYYY-MM" start-placeholder="开始月份" end-placeholder="结束月份（含）" :clearable="false" style="width: 100%" />
         </el-form-item>
-        <p class="report-hint">按北京时间汇总已审核、已复审送货金额；每月一个工作表，部门按该月实际数据生成，不受当前查询条件影响。</p>
+        <el-form-item label="金额模式">
+          <el-radio-group v-model="statementForm.amountMode">
+            <el-radio value="normal">正常</el-radio>
+            <el-radio value="floorHalf">向下取整</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <p v-if="statementForm.amountMode === 'floorHalf'" class="report-hint">每条物料金额向下取至半元后再汇总，合计同为半元，不修改原单据。</p>
+        <!-- <p class="report-hint">按北京时间汇总已审核、已复审送货金额；每月一个工作表，部门按该月实际数据生成，不受当前查询条件影响。</p> -->
       </el-form>
       <template #footer><el-button :disabled="statementExporting" @click="statementDialog = false">取消</el-button><el-button type="primary" :loading="statementExporting" @click="downloadCustomerStatement">确定导出</el-button></template>
     </el-dialog>
@@ -184,14 +190,17 @@ import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Close, Expand, Fold, FullScreen } from '@element-plus/icons-vue'
 import { useUserStore } from '@/pinia/modules/user'
+import { useToggleTableRow } from '@/utils/use-toggle-table-row'
 import { idOf, pageSequenceNumber, showError } from '../api/common'
 import { loadReportColumns, loadReportOptions, queryReport, exportReport, exportCustomerStatement, printReport, listReportSchemes, getReportScheme, createReportScheme, updateReportScheme, deleteReportScheme, publishReportScheme } from '../api/reconciliation'
 
 import ReportPrintView from '../components/report-print-view.vue'
 import { useTableWidths } from '../use-table-widths'
-import { DISPLAY_SETTING_KEY, RECONCILIATION_FILTER_FIELDS, normalizeDisplaySettings } from '../delivery-display'
+import { DISPLAY_SETTING_KEY, RECONCILIATION_FILTER_FIELDS, getDefaultDateRange, normalizeDisplaySettings } from '../delivery-display'
+import { dateShortcuts, previousAndCurrentMonth } from '../date-shortcuts'
 
 defineOptions({ name: 'WarehouseReconciliation' })
+const { rowClassName, toggleRow } = useToggleTableRow()
 const defaults = ['deliveryDay', 'noteNumber', 'brand', 'department', 'materialCode', 'materialName', 'specification', 'unit', 'quantity', 'unitPrice', 'amount']
 const user = useUserStore()
 const displaySettings = computed(() => normalizeDisplaySettings(user.userInfo.originSetting?.[DISPLAY_SETTING_KEY]))
@@ -256,14 +265,14 @@ const filteredAvailable = computed(() => {
 const options = ref({ brands: [], categories: [], departments: [] })
 const statusOptions = [{ value: 'draft', label: '草稿' }, { value: 'reviewed', label: '已审核' }, { value: 'reReviewed', label: '已复审' }]
 const defaultStatuses = ['reviewed', 'reReviewed']
-const blankFilters = () => ({ deliveredRange: null, reviewedRange: null, brandId: undefined, categoryId: undefined, department: '', number: '', materialKeyword: '', statuses: [...defaultStatuses] })
+const blankFilters = () => ({ deliveredRange: getDefaultDateRange(displaySettings.value.reconciliation.dateDefault), reviewedRange: null, brandId: undefined, categoryId: undefined, department: '', number: '', materialKeyword: '', statuses: [...defaultStatuses] })
 const filters = reactive(blankFilters())
 watch(visibleReportFilters, visible => {
   const defaults = blankFilters()
   for (const key of Object.keys(defaults)) if (!visible.has(key)) filters[key] = defaults[key]
 }, { immediate: true })
 const page = ref(1)
-const pageSize = ref(20)
+const pageSize = ref(50)
 const sortBy = ref('')
 const sortOrder = ref('')
 function pageIndex(index) { return pageSequenceNumber(index, page.value, pageSize.value) }
@@ -304,33 +313,6 @@ function tableSummary({ columns }) {
   })
 }
 
-// Extract Shanghai's calendar day before doing date arithmetic, independent of the browser timezone.
-function shortcutRange(preset) {
-  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date())
-  const part = (name) => Number(parts.find((item) => item.type === name).value)
-  const year = part('year'); const month = part('month') - 1; const day = part('day')
-  let start = new Date(Date.UTC(year, month, day))
-  let end = new Date(start)
-  if (preset === 'yesterday') { start.setUTCDate(day - 1); end = new Date(start) }
-  if (preset === 'thisYear' || preset === 'lastYear') {
-    const target = year - (preset === 'lastYear' ? 1 : 0)
-    start = new Date(Date.UTC(target, 0, 1)); end = new Date(Date.UTC(target, 11, 31))
-  }
-  if (preset === 'thisWeek' || preset === 'lastWeek') {
-    const monday = day - (start.getUTCDay() + 6) % 7 - (preset === 'lastWeek' ? 7 : 0)
-    start = new Date(Date.UTC(year, month, monday)); end = new Date(Date.UTC(year, month, monday + 6))
-  }
-  if (['thisMonth', 'lastMonth', 'previousMonth'].includes(preset)) {
-    const target = month - (preset === 'lastMonth' ? 1 : preset === 'previousMonth' ? 2 : 0)
-    start = new Date(Date.UTC(year, target, 1)); end = new Date(Date.UTC(year, target + 1, 0))
-  }
-  // Element Plus expects Date values; local midnight preserves the selected calendar label.
-  return [start, end].map((date) => new Date(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()))
-}
-const dateShortcuts = [
-  ['今天', 'today'], ['昨天', 'yesterday'], ['今年', 'thisYear'], ['去年', 'lastYear'],
-  ['上周', 'lastWeek'], ['本周', 'thisWeek'], ['本月', 'thisMonth'], ['上月', 'lastMonth'], ['前月', 'previousMonth']
-].map(([text, preset]) => ({ text, value: () => shortcutRange(preset) }))
 function dateRange(range) {
   if (!range?.length) return [undefined, undefined]
   const [year, month, day] = range[1].split('-').map(Number)
@@ -606,11 +588,12 @@ async function downloadExcel() {
 
 const statementDialog = ref(false)
 const statementExporting = ref(false)
-const statementForm = reactive({ brandId: undefined, months: [] })
+const statementForm = reactive({ brandId: undefined, months: [], amountMode: 'normal' })
 function openCustomerStatement() {
   const month = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit' }).format(new Date())
   statementForm.brandId = undefined
   statementForm.months = [month, month]
+  statementForm.amountMode = 'normal'
   statementDialog.value = true
   loadReportOptions().then(data => { options.value = data }).catch(showError)
 }
@@ -620,7 +603,7 @@ async function downloadCustomerStatement() {
   if (statementForm.months?.length !== 2 || !statementForm.months.every(Boolean)) { ElMessage.warning('请选择月份区间'); return }
   statementExporting.value = true
   try {
-    await exportCustomerStatement({ brandId: statementForm.brandId, monthFrom: statementForm.months[0], monthTo: statementForm.months[1] })
+    await exportCustomerStatement({ brandId: statementForm.brandId, monthFrom: statementForm.months[0], monthTo: statementForm.months[1], amountMode: statementForm.amountMode })
     statementDialog.value = false
   } catch (error) { showError(error) } finally { statementExporting.value = false }
 }
@@ -746,9 +729,9 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.warehouse-reconciliation { display: flex; align-items: stretch; gap: 16px; }
-.report-sidebar { width: 330px; flex: 0 0 330px; padding: 16px; height: calc(100vh - 120px); min-height: 560px; overflow: auto; box-sizing: border-box; }
-.report-main { flex: 1; min-width: 0; }
+.warehouse-reconciliation { display: flex; align-items: stretch; gap: 16px; height: calc(100vh - 120px); min-height: 560px; }
+.report-sidebar { width: 330px; flex: 0 0 330px; padding: 16px; height: 100%; overflow: auto; box-sizing: border-box; }
+.report-main { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
 .sidebar-heading, .report-heading, .results-heading, .filter-actions, .results-footer, .column-tools { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .sidebar-heading { margin-bottom: 8px; }
 .sidebar-heading strong { font-size: 16px; }
@@ -778,11 +761,11 @@ onBeforeUnmount(() => {
 .filter-actions > div { display: flex; gap: 8px; }
 .filter-note { color: var(--el-text-color-secondary); font-size: 12px; }
 .report-alert { margin-bottom: 12px; }
-.report-results { min-width: 0; }
-.report-results-fullscreen { position: fixed; z-index: 100; box-sizing: border-box; margin: 0; padding: 16px; background: var(--el-bg-color); display: flex; flex-direction: column; overflow: hidden; }
-.report-results-fullscreen .report-table { flex: 1; min-height: 0; }
-.report-results-fullscreen .results-heading, .report-results-fullscreen .results-footer, .report-results-fullscreen .result-alert { flex-shrink: 0; }
-.report-results-fullscreen > .report-hint { max-height: 60px; overflow: auto; flex-shrink: 0; }
+.report-results { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
+.report-results-fullscreen { position: fixed; z-index: 100; box-sizing: border-box; margin: 0; padding: 16px; background: var(--el-bg-color); overflow: hidden; }
+.report-table { flex: 1; min-height: 150px; }
+.report-search, .results-heading, .results-footer, .result-alert { flex-shrink: 0; }
+.report-results > .report-hint { max-height: 60px; overflow: auto; flex-shrink: 0; }
 .result-actions { display: flex; align-items: center; gap: 12px; }
 .result-alert { margin-bottom: 14px; }
 .results-heading { margin-bottom: 14px; }
@@ -801,15 +784,15 @@ onBeforeUnmount(() => {
 .report-table :deep(.el-table__header-wrapper th) { background: var(--el-fill-color-light); color: var(--el-text-color-primary); font-weight: 600; }
 .report-table :deep(.el-table__footer-wrapper td) { background: var(--el-fill-color-light); color: var(--el-text-color-primary); font-weight: 600; }
 .report-table :deep(.el-table__footer-wrapper .cell) { white-space: normal; }
-.results-footer { flex-wrap: wrap; margin-top: 14px; }
+.results-footer { flex-wrap: wrap;  }
 .results-footer > span { color: var(--el-text-color-secondary); font-size: 12px; }
-.results-footer :deep(.el-pagination) { margin-left: auto; }
+.results-footer :deep(.el-pagination) { margin-left: auto; margin-top: .5rem }
 .unavailable { cursor: help; border-bottom: 1px dashed var(--el-text-color-secondary); }
 .base-unit { display: block; color: var(--el-text-color-secondary); }
 @media (max-width: 1000px) {
-  .warehouse-reconciliation { flex-direction: column; }
+  .warehouse-reconciliation { flex-direction: column; height: auto; }
   .report-sidebar { width: 100%; flex-basis: auto; height: auto; min-height: 0; max-height: 560px; }
-  .report-main { width: 100%; }
+  .report-main { width: 100%; min-height: 560px; }
   .report-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 680px) {

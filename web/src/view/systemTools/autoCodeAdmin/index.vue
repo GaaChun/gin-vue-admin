@@ -6,7 +6,7 @@
           新增
         </el-button>
       </div>
-      <el-table :data="tableData">
+      <el-table :data="tableData" :row-class-name="rowClassName" @row-click="toggleRow">
         <el-table-column type="selection" width="55" />
         <el-table-column align="left" label="id" width="60" prop="ID" />
         <el-table-column align="left" label="日期" width="180">
@@ -311,6 +311,7 @@
 </template>
 
 <script setup>
+  import { useToggleTableRow } from '@/utils/use-toggle-table-row'
   import {
     getSysHistory,
     rollback,
@@ -332,6 +333,7 @@
   defineOptions({
     name: 'AutoCodeAdmin'
   })
+  const { rowClassName, toggleRow } = useToggleTableRow()
 
   const aiLoading = ref(false)
 

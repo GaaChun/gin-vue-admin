@@ -10,6 +10,8 @@ export const useAppStore = defineStore('app', () => {
   const config = reactive({
     weakness: false,
     grey: false,
+    eyeCare: false,
+    eyeCareStrength: 30,
     primaryColor: '#3b82f6',
     showTabs: true,
     darkMode: 'auto',
@@ -107,6 +109,8 @@ export const useAppStore = defineStore('app', () => {
   const baseCoinfg = {
     weakness: false,
     grey: false,
+    eyeCare: false,
+    eyeCareStrength: 30,
     primaryColor: '#3b82f6',
     showTabs: true,
     darkMode: 'auto',
@@ -130,6 +134,12 @@ export const useAppStore = defineStore('app', () => {
   watchEffect(() => {
     document.documentElement.classList.toggle('html-weakenss', config.weakness)
     document.documentElement.classList.toggle('html-grey', config.grey)
+  })
+
+  watchEffect(() => {
+    const strength = Number.isFinite(config.eyeCareStrength) ? Math.min(100, Math.max(0, config.eyeCareStrength)) : 30
+    document.documentElement.classList.toggle('html-eye-care', config.eyeCare === true)
+    document.documentElement.style.setProperty('--eye-care-opacity', String(strength * 0.003))
   })
 
   // 监听主题色

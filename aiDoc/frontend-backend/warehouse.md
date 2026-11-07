@@ -99,7 +99,7 @@
 | 送货单 | `POST /delivery/reserveNumber`；`GET /delivery/list`、`/detail?id=`；`POST /create`、`PUT /update`、`DELETE /delete`；`POST /review`、`/unreview` | 已落地。预占返回正式号和 token，不创建空单；创建消费 token。更新按明细 ID 保留快照，跨品牌或已审核均整单拒绝。 |
 | 单据动作 | `POST /delivery/reserveNumber`、`/review`、`/unreview` | 审核与反审核接收 `{id,version?}`；预占单号仅由后端生成。 |
 | 录单候选 | 当前使用 `/master/brands/list`、`/master/categories/list`、`/master/units/list`、`/master/materials/list` 与 `/master/materials/detail` | 录单角色须有这些只读权限；候选仅按当前表头品牌展示。专用 `/delivery/materialOptions`、`/brandOptions` 未实现。 |
-| 送货单 Excel | `GET /delivery/template`、`POST /delivery/import`、`GET /delivery/export` | 已落地。导入 multipart `file`（`.xlsx`，最大20MiB），返回 `{createdCount,updatedCount}`；空单号新建，非空单号仅更新已存在未审核单据，整文件事务回滚。导出使用列表全部筛选和排序，忽略分页。 |
+| 送货单 Excel | `GET /delivery/template`、`POST /delivery/import`、`GET /delivery/export`、`POST /delivery/exportSelected` | 已落地。导入 multipart `file`（`.xlsx`，最大20MiB），返回 `{createdCount,updatedCount}`；空单号新建，非空单号仅更新已存在未审核单据，整文件事务回滚。筛选导出使用列表全部筛选和排序，忽略分页；多选导出提交 `{ids:[number,...]}`，每张单据一个工作表，最多100张。 |
 | 对账 | `GET /reconciliation/columns`、`/options`；`POST /reconciliation/query`、`/export`、`/printData` | 已接入数据库已审核快照。查询分页，导出 xlsx，打印返回全量 `{projection,filterDescription,summaryLines,title}`。 |
 | 方案 | `GET /schemes/list`、`/detail?id=`；`POST /schemes/create`、`/publish`；`PUT /schemes/update`、`DELETE /schemes/delete` | 持久化个人/共享方案，仅保存有序列集合，不保存筛选。共享增改删及范围变更额外校验 `POST /warehouse/schemes/publish` 权限。列表返回 `permissions:{create,update,delete,shared}`。 |
 
@@ -152,12 +152,12 @@
 
 ### 客户月度对账表（模板导出）
 
-- `POST /warehouse/reconciliation/customerStatement` 接收 `{brandId:number,monthFrom:"YYYY-MM",monthTo:"YYYY-MM"}`。必须指定一位客户，月份区间包含起止月，结束月不得早于开始月；年份范围 `1900..9999`。不接收页面其他筛选、动态投影列或分页。
-- 页面“导出客户对账表”打开独立 Dialog，单选客户，月份区间每次打开默认上海时区的当月。请求失败保留所选条件，成功下载 `客户对账表.xlsx`。
+- `POST /warehouse/reconciliation/customerStatement` 接收 `{brandId:number,monthFrom:"YYYY-MM",monthTo:"YYYY-MM",amountMode?:"normal"|"floorHalf"}`。必须指定一位客户，月份区间包含起止月，结束月不得早于开始月；年份范围 `1900..9999`。金额模式省略或空值等同 `normal`，未知值返回业务校验错误。不接收页面其他筛选、动态投影列或分页。
+- 页面“导出客户对账表”打开独立 Dialog，单选客户，月份区间每次打开默认上海时区的当月，金额模式单选“正常”/“向下取整”且每次打开重置为正常。请求失败保留所选条件，成功下载 `客户对账表.xlsx`。
 - 与对账默认有效状态一致，仅汇总未删除送货单及有效明细的 `reviewed`、`reReviewed` 金额；按上海业务日汇总到日期×部门。客户标题按 ID 使用当前有效客户名，客户已删除或不存在时使用有效历史单据客户名称快照。历史快照不因资料删除而丢失。
-- 使用根目录 `template-客户对账表.xlsx` 的原始文件，通过 `excelize.OpenReader` 打开服务内嵌的等字节副本 `service/customer_statement_template.xlsx`；部署不依赖运行目录或额外模板挂载。标题、边框、填充、字体、日期格式、行高和列宽直接沿用模板，不另造样式。
+- 使用 `server/resource/excel/customer_statement_template.xlsx` 的原始文件，通过共享资源包嵌入并以 `excelize.OpenReader` 打开；部署不依赖运行目录或额外模板挂载。标题、边框、填充、字体、日期格式、行高和列宽直接沿用模板，不另造样式。
 - 所选月份按时间升序分别生成 `YYYY-MM` 工作表，跨年不重名；仅显示有有效数据的日期，无数据日不生成行，有数据但金额为0的日期保留。部门仅取当月实际数据，空部门显示“未填写部门”。全部单元格水平、垂直居中；日期保留Excel日期类型，按 `yyyy年m月d日` 显示。每日、部门及月末均汇总金额，保留模板两行空白及合计样式；无数据月份仅保留标题、列头、留白与零月合计，不生成日期行。
-- 金额先以十进制精确累加，再写入 XLSX 数字单元格；名称以普通文本写入，不作为公式执行。清除所有模板示例月份、示例金额与多余区域。
+- 正常模式以原始物料金额十进制精确累加；向下取整模式对每条有效物料金额先执行 `floor(amount*2)/2`，再按日期和部门汇总，所有合计因此也为半元向下取整结果，不能先合计再取整。例如 `10.4→10`、`10.5→10.5`、`10.99→10.5`，两条 `10.4+10.99` 合计为 `20.5` 而非 `21`。仅修改导出所用的独立行副本，不写数据库，不影响普通对账、送货单金额或其他导出。写入 XLSX 数字单元格；名称以普通文本写入，不作为公式执行。清除所有模板示例月份、示例金额与多余区域。
 - 成功返回 XLSX MIME 与附件头，失败使用统一 JSON 业务错误。启动登记独立 `POST /warehouse/reconciliation/customerStatement` API 权限元数据；部署后须重启后端，并为需要导出的角色单独授权，不自动扩展现有角色权限。
 
 ### 基础资料有效性与候选刷新
@@ -181,13 +181,14 @@
 
 ### 送货单 Excel
 
-- 列表提供“下载模板、导入Excel、导出Excel”，下载和上传均走登录态与各自 Casbin 权限；后端启动注册 API 元数据，部署后需为录单角色分配 `/warehouse/delivery/template`（GET）、`/import`（POST）、`/export`（GET）。
+- 列表提供“下载模板、导入Excel、导出筛选全部、导出所选”；送货单详情页提供“导出当前单据”。各入口均走登录态与独立 Casbin 权限；后端启动注册 API 元数据，部署后须为录单角色分配 `/warehouse/delivery/template`（GET）、`/import`（POST）、`/export`（GET）、`/exportSelected`（POST）。
 - 模板含 `送货单`、`送货明细` 两张数据表及填写说明。`送货单` 列：`单据标识*、送货单号、客户编号*、部门、送货日期*、版本号`；`送货明细` 列：`单据标识*、物料编号*、单位名称*、数量*、单价*、金额、备注、明细ID`。
 - 单据标识是文件内的分组键，必须在主表唯一，明细必须引用主表已声明的标识。新增多张单据时使用不同标识，送货单号留空；系统生成正式编号。非空单号必须已存在且未审核，未知单号不作为新单创建。
 - 日期填写 `YYYY-MM-DD`，按上海日期解释。客户和物料使用编号定位，单位使用名称；未知资料不自动创建。数量、单价支持0和最多4位小数，金额最多2位；金额留空由数量×单价计算，填写金额遵循录单页金额反算规则。
 - 更新导入替换该单全部明细，未列出的明细会移除；版本号非空时必须与当前版本一致。导出包含版本号，建议保留以避免覆盖他人修改。已审核、已复审单据可导出但禁止导入覆盖。
 - 导出填写可选的 `明细ID`，更新时建议保留，以便相同物料多行和行重排仍准确关联原明细及快照。ID必须属于该送货单；新增行和新建单据应留空，不能跨单据复用明细ID。
-- 导出使用当前筛选和排序的完整单据集合，不受当前页或勾选行限制；物料或明细备注筛选只决定选中哪些单据，入选单据的全部有效明细均导出。
+- 筛选导出使用当前筛选和排序的完整单据集合，不受当前页或勾选行限制；物料或明细备注筛选只决定入选哪些单据，入选单据的全部有效明细均导出。多选导出只接收已选择的送货单 ID，按选择顺序每张生成一个工作表，单据编号作为工作表名；详情页导出当前已保存版本，有未保存修改或保存进行中时禁用导出。多选及详情导出使用根目录 `a1.xlsx` 的嵌入副本 `server/resource/excel/delivery_template.xlsx`：8列，标题第1行，单号/客户/部门/日期第2行，第3行合并留白，第4行明细头，第5行起动态明细，末行金额合计；保留模板列宽、行高及首行/中间行/末行/合计各列原始样式，不保留示例数据。
+- 多选导出上限100张；请求为 `POST /warehouse/delivery/exportSelected`，JSON `{ids:[number,...]}`。不存在、已删除或重复 ID 会返回 JSON 错误，不会静默漏单。
 - 任何解析、引用、状态、版本或业务校验失败整文件回滚，返回工作表、行号、列及原因，不产生部分成功单据。编号和其他审计字段仍由后端维护。
 
 

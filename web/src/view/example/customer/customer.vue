@@ -15,6 +15,8 @@
         style="width: 100%"
         tooltip-effect="dark"
         row-key="ID"
+        :row-class-name="rowClassName"
+        @row-click="toggleRow"
       >
         <el-table-column type="selection" width="55" />
         <el-table-column align="left" label="接入日期" width="180">
@@ -98,6 +100,7 @@
 </template>
 
 <script setup>
+  import { useToggleTableRow } from '@/utils/use-toggle-table-row'
   import {
     createExaCustomer,
     updateExaCustomer,
@@ -113,6 +116,7 @@
   defineOptions({
     name: 'Customer'
   })
+  const { rowClassName, toggleRow } = useToggleTableRow()
 
   const form = ref({
     customerName: '',

@@ -222,10 +222,20 @@ func (a DeliveryAPI) Detail(c *gin.Context) {
 // @Tags warehouse-delivery
 // @Produce json
 // @Param query query request.DeliveryListQuery false "筛选"
+// @Param dashboardStats query bool false "为 true 时返回当月仪表盘聚合，使用送货单列表权限"
 // @Success 200 {object} response.Response
 // @Security ApiKeyAuth
 // @Router /warehouse/delivery/list [get]
 func (a DeliveryAPI) List(c *gin.Context) {
+	if c.Query("dashboardStats") == "true" {
+		v, err := a.service.Dashboard(c)
+		if err != nil {
+			a.fail(c, err)
+			return
+		}
+		response.OkWithDetailed(v, "操作成功", c)
+		return
+	}
 	var query req.DeliveryListQuery
 	if err := c.ShouldBindQuery(&query); err != nil {
 		a.fail(c, service.NewDomainError(service.ValidationFailed, "请求参数无效").WithField("query"))

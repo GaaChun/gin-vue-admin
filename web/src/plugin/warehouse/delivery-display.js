@@ -63,7 +63,7 @@ export function normalizeDisplaySettings(raw) {
     dateDefault: presets.includes(source.dateDefault) ? source.dateDefault : 'system',
     filters: { basic, more },
     list: { columns: cleanKeys(migratedColumns, LIST_FIELDS, keys(LIST_FIELDS)), widths: cleanWidths(listWidths, LIST_FIELDS), showActions: source.list?.showActions !== false },
-    reconciliation: { filters: { basic: reportBasic, more: reportMore } },
+    reconciliation: { dateDefault: presets.includes(source.reconciliation?.dateDefault) ? source.reconciliation.dateDefault : 'system', filters: { basic: reportBasic, more: reportMore } },
     detail: { columns: detailColumns, widths: cleanWidths(source.detail?.widths, DETAIL_FIELDS), frozen: typeof frozen === 'number' && Number.isFinite(frozen) ? Math.min(detailColumns.length, Math.max(0, Math.floor(frozen))) : 0 }
   }
 }

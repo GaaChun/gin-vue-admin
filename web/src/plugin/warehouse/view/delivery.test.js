@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   allOptions: vi.fn(),
   showError: vi.fn(),
   push: vi.fn(),
+  replace: vi.fn(),
   routeQuery: { whDelivery: '1', whId: '10' },
   currentRoute: null,
   userStore: null
@@ -21,7 +22,7 @@ vi.mock('element-plus', () => ({
 }))
 vi.mock('vue-router', () => ({
   useRoute: () => ({ name: 'warehouseDelivery', query: mocks.routeQuery }),
-  useRouter: () => ({ push: mocks.push, currentRoute: mocks.currentRoute })
+  useRouter: () => ({ push: mocks.push, replace: mocks.replace, currentRoute: mocks.currentRoute })
 }))
 vi.mock('../api/common', () => ({
   request: mocks.request,
@@ -306,7 +307,7 @@ it('keeps a newly saved note open with its persisted identity for subsequent upd
   await wrapper.findAll('el-button').find(button => button.text().trim() === '保存').trigger('click')
   await flushPromises()
 
-  expect(mocks.push).toHaveBeenCalledWith(expect.objectContaining({
+  expect(mocks.replace).toHaveBeenCalledWith(expect.objectContaining({
     name: 'warehouseDelivery',
     query: { whDelivery: '1', whId: '20' }
   }))
@@ -1281,7 +1282,7 @@ it('creates a new document on line completion and carries the next blank row to 
   state.addBlankRow()
   await flushPromises()
   expect(state.note.id).toBe(20)
-  expect(mocks.push).toHaveBeenCalledWith(expect.objectContaining({ query: { whDelivery: '1', whId: '20' } }))
+  expect(mocks.replace).toHaveBeenCalledWith(expect.objectContaining({ query: { whDelivery: '1', whId: '20' } }))
   const draft = JSON.parse(sessionStorage.getItem('warehouse.delivery.1.draft.20'))
   expect(draft.rows[0].quantity).toBe('9')
   expect(draft.rows[0].id).toBe(1)
@@ -1328,6 +1329,36 @@ it('downloads the real delivery template and exports every filter and sort witho
   expect(pageSize).toBe(50)
   expect(config.params).toEqual(unpagedListParams)
   expect(filename).toBe('送货单.xlsx')
+})
+
+it('exports selected notes through the multi-sheet endpoint', async () => {
+  mocks.routeQuery = {}
+  const state = await mountEditableDelivery()
+  state.selectionChanged([{ id: 11 }, { id: 12 }])
+  await flushPromises()
+  const button = wrapper.find('[data-action="delivery-export-selected"]')
+  expect(button.attributes('disabled')).toBe('false')
+  await button.trigger('click')
+  await flushPromises()
+  expect(mocks.download).toHaveBeenCalledWith({
+    url: '/warehouse/delivery/exportSelected', method: 'post', data: { ids: [11, 12] }
+  }, '送货单多选导出.xlsx')
+})
+
+it('exports the saved delivery from its detail page and disables export for a new draft', async () => {
+  mocks.routeQuery = { whDelivery: '1', whId: '10' }
+  const state = await mountEditableDelivery()
+  const button = wrapper.find('[data-action="delivery-export-current"]')
+  expect(button.attributes('disabled')).toBe('false')
+  await button.trigger('click')
+  await flushPromises()
+  expect(mocks.download).toHaveBeenCalledWith({
+    url: '/warehouse/delivery/exportSelected', method: 'post', data: { ids: [10] }
+  }, '送货单-SK10.xlsx')
+
+  state.note = {}
+  await flushPromises()
+  expect(wrapper.find('[data-action="delivery-export-current"]').attributes('disabled')).toBe('true')
 })
 
 it('rejects non-xlsx, empty and oversized imports before sending a request', async () => {
@@ -1501,4 +1532,28 @@ it('reloads candidates after reactivating a cached delivery tab while preserving
   expect(state.materials).toEqual([])
   expect(state.form.department).toBe('未保存草稿')
   expect(state.rows[0].materialCode).toBe('M7')
+})
+
+it('requests 50 rows by default and restores all customer candidates when the selector opens', async () => {
+  mocks.routeQuery = {}
+  mocks.allOptions.mockImplementation(async (resource) => resource === 'brands'
+    ? [{ id: 1, name: '甲客户', code: 'A' }, { id: 2, name: '乙客户', code: 'B' }]
+    : [])
+  mocks.request.mockImplementation(async ({ url, params }) => {
+    if (url.endsWith('/list')) return { list: [], total: 0, page: params.page, pageSize: params.pageSize }
+    throw new Error(`Unexpected request: ${url}`)
+  })
+  wrapper = mount(Delivery, { global: { stubs: {
+    'el-table': { template: '<div><slot /></div>' },
+    'el-table-column': { template: '<div />' }
+  } } })
+  await flushPromises()
+  expect(mocks.request).toHaveBeenCalledWith(expect.objectContaining({ url: '/warehouse/delivery/list', params: expect.objectContaining({ pageSize: 50 }) }))
+  const state = wrapper.vm.$.setupState
+  state.filterBrands('甲')
+  expect(state.filteredBrands).toHaveLength(1)
+  state.handleBrandVisibility(true)
+  await flushPromises()
+  expect(state.filteredBrands).toHaveLength(2)
+  expect(state.statusType('draft')).toBe('danger')
 })

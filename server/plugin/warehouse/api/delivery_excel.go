@@ -94,3 +94,28 @@ func (a DeliveryAPI) ExportExcel(c *gin.Context) {
 	c.Header("Content-Disposition", "attachment; filename=delivery.xlsx")
 	c.Data(http.StatusOK, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", contents)
 }
+
+// ExportSelected exports one worksheet for each selected delivery note.
+// @Summary 导出所选送货单，每张单据生成一个工作表
+// @Tags warehouse-delivery
+// @Accept json
+// @Produce application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+// @Param body body request.ExportSelectedDeliveryInput true "送货单ID"
+// @Success 200 {file} binary
+// @Security ApiKeyAuth
+// @Router /warehouse/delivery/exportSelected [post]
+func (a DeliveryAPI) ExportSelected(c *gin.Context) {
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 1<<20)
+	var input req.ExportSelectedDeliveryInput
+	if err := c.ShouldBindJSON(&input); err != nil {
+		a.fail(c, service.NewDomainError(service.ValidationFailed, "导出所选送货单参数无效").WithField("ids"))
+		return
+	}
+	contents, err := a.service.ExportSelectedDeliveryExcel(c, input.IDs)
+	if err != nil {
+		a.fail(c, err)
+		return
+	}
+	c.Header("Content-Disposition", "attachment; filename=delivery-selected.xlsx")
+	c.Data(http.StatusOK, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", contents)
+}

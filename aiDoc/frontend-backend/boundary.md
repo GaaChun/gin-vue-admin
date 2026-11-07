@@ -22,6 +22,11 @@
 - 前端接口封装应继续放在 `web/src/api/` 或 `web/src/plugin/<name>/api/`
 - 可复用逻辑优先复用 `web/src/utils/` 现有能力
 
+## 仪表盘聚合契约
+
+- `GET /warehouse/delivery/list?dashboardStats=true` 复用送货单列表的鉴权，返回统一响应中的 `data`：`month`（上海时区 `YYYY-MM`）、`dailyEntries`（`date`、`userId`、`userName`、`count`）及 `customerAmounts`（`customerId`、`customerName`、十进制字符串 `amount`）。不传该参数时原分页契约不变。
+- 每日录入量按创建时间和创建人统计当月；客户金额按送货日期和客户汇总当月单据金额。均覆盖列表允许查询的全部状态且排除软删除；显示名称优先当前名称，不存在时回退单据快照。无列表权限时不得访问聚合。
+
 ## 完成前检查
 
 跨前后端改动结束前，至少确认以下几点：

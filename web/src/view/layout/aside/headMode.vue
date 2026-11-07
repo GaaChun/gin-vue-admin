@@ -105,7 +105,7 @@
           params[item.key] = item.value
         }
       })
-    if (index === route.name) return
+    if (index === route.name && !(index === 'warehouseDelivery' && route.query.whDelivery === '1')) return
     if (index.indexOf('http://') > -1 || index.indexOf('https://') > -1) {
         window.open(index, '_blank')
         return

@@ -6,9 +6,9 @@ const mocks = vi.hoisted(() => ({
   exportReport: vi.fn(), exportCustomerStatement: vi.fn(), printReport: vi.fn(), listReportSchemes: vi.fn(),
   getReportScheme: vi.fn(), createReportScheme: vi.fn(), updateReportScheme: vi.fn(),
   deleteReportScheme: vi.fn(), publishReportScheme: vi.fn(),
-  showError: vi.fn(), warning: vi.fn(), success: vi.fn(), push: vi.fn()
+  showError: vi.fn(), warning: vi.fn(), success: vi.fn(), push: vi.fn(), userInfo: { id: 12 }
 }))
-vi.mock('@/pinia/modules/user', () => ({ useUserStore: () => ({ userInfo: { id: 12 } }) }))
+vi.mock('@/pinia/modules/user', () => ({ useUserStore: () => ({ userInfo: mocks.userInfo }) }))
 vi.mock('vue-router', () => ({ useRouter: () => ({ push: mocks.push }) }))
 vi.mock('element-plus', () => ({
   ElMessage: { warning: mocks.warning, success: mocks.success },
@@ -49,6 +49,10 @@ const DatePicker = {
   name: 'TestDatePicker', props: ['shortcuts', 'modelValue'], emits: ['update:modelValue'],
   template: '<div class="date-stub" />'
 }
+const RadioGroup = {
+  name: 'TestRadioGroup', props: ['modelValue'], emits: ['update:modelValue'],
+  template: '<div class="radio-group-stub"><slot /></div>'
+}
 const Pagination = {
   name: 'TestPagination', props: ['currentPage', 'pageSize', 'total'],
   emits: ['update:currentPage', 'update:pageSize', 'current-change', 'size-change'],
@@ -74,6 +78,8 @@ const stubs = {
   'el-input': { props: ['modelValue'], emits: ['update:modelValue'], template: '<input :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />' },
   'el-checkbox-group': { props: ['modelValue'], emits: ['update:modelValue'], template: '<div><slot /></div>' },
   'el-checkbox': { template: '<span><slot /></span>' },
+  'el-radio-group': RadioGroup,
+  'el-radio': { props: ['value'], template: '<span class="radio-stub" :data-value="value"><slot /></span>' },
   'el-table': Table,
   'el-table-column': { props: ['prop', 'align'], template: '<th class="column-stub" :data-property="prop" :data-align="align"><slot name="header" /></th>' },
   'el-pagination': Pagination,
@@ -127,6 +133,7 @@ async function beginHeaderDrag(source, x) {
   await pointer(window, 'pointermove', x)
 }
 beforeEach(() => {
+  mocks.userInfo = { id: 12 }
   mocks.loadReportColumns.mockResolvedValue(registry)
   mocks.loadReportOptions.mockResolvedValue({ brands: [], categories: [], departments: ['历史停用部门', '销售部'] })
   mocks.listReportSchemes.mockResolvedValue({ list: [], total: 0, permissions: { create: true, update: true, delete: true, shared: true } })
@@ -148,6 +155,22 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
+it('applies the saved report date default to initial and reset queries without filtering audit dates', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-10-31T16:30:00Z'))
+  mocks.userInfo.originSetting = { 'warehouseDocumentDisplay.delivery': { reconciliation: { dateDefault: 'thisMonth' } } }
+  await start()
+  expect(mocks.queryReport.mock.calls.at(-1)[0].filters).toMatchObject({
+    deliveredFrom: '2026-11-01T00:00:00+08:00',
+    deliveredTo: '2026-11-02T00:00:00+08:00'
+  })
+  expect(mocks.queryReport.mock.calls.at(-1)[0].filters).not.toHaveProperty('reviewedFrom')
+  wrapper.findAllComponents(DatePicker)[0].vm.$emit('update:modelValue', ['2026-01-01', '2026-01-03'])
+  await button('重置').trigger('click')
+  await flushPromises()
+  expect(mocks.queryReport.mock.calls.at(-1)[0].filters.deliveredFrom).toBe('2026-11-01T00:00:00+08:00')
+})
+
 it('exports one customer with a Shanghai current-month default and an independent inclusive month range', async () => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date('2026-10-31T16:30:00Z'))
@@ -158,6 +181,7 @@ it('exports one customer with a Shanghai current-month default and an independen
   await flushPromises()
   const monthPicker = wrapper.findAllComponents(DatePicker).find(item => item.attributes('type') === 'monthrange')
   expect(monthPicker.props('modelValue')).toEqual(['2026-11', '2026-11'])
+  expect(wrapper.findComponent(RadioGroup).props('modelValue')).toBe('normal')
   expect(select('请选择一位客户').props('multiple')).toBeUndefined()
   await button('确定导出').trigger('click')
   expect(mocks.warning).toHaveBeenCalledWith('请选择一位客户')
@@ -167,8 +191,25 @@ it('exports one customer with a Shanghai current-month default and an independen
   await flushPromises()
   await button('确定导出').trigger('click')
   await flushPromises()
-  expect(mocks.exportCustomerStatement).toHaveBeenCalledWith({ brandId: 7, monthFrom: '2026-09', monthTo: '2026-11' })
+  expect(mocks.exportCustomerStatement).toHaveBeenCalledWith({ brandId: 7, monthFrom: '2026-09', monthTo: '2026-11', amountMode: 'normal' })
   expect(wrapper.find('.dialog-stub').exists()).toBe(false)
+})
+
+it('exports floorHalf and resets the amount mode each time the dialog opens', async () => {
+  mocks.exportCustomerStatement.mockResolvedValue()
+  await start()
+  await button('导出客户对账表').trigger('click')
+  await flushPromises()
+  expect(wrapper.findAll('.radio-stub').map(item => item.text())).toEqual(['正常', '向下取整'])
+  await setSelect('请选择一位客户', 7)
+  wrapper.findComponent(RadioGroup).vm.$emit('update:modelValue', 'floorHalf')
+  await flushPromises()
+  await button('确定导出').trigger('click')
+  await flushPromises()
+  expect(mocks.exportCustomerStatement).toHaveBeenCalledWith(expect.objectContaining({ amountMode: 'floorHalf' }))
+  await button('导出客户对账表').trigger('click')
+  await flushPromises()
+  expect(wrapper.findComponent(RadioGroup).props('modelValue')).toBe('normal')
 })
 
 it('keeps customer statement choices available after a failed export', async () => {
@@ -188,7 +229,7 @@ it('starts collapsed, keeps one scheme/column panel, defaults both audited state
   await start()
   expect(wrapper.find('.report-sidebar').exists()).toBe(false)
   expect(wrapper.find('[aria-label="展开报表方案操作面板"]').exists()).toBe(true)
-  expect(mocks.queryReport).toHaveBeenCalledWith({ filters: { statuses: defaults }, columns: ids, page: 1, pageSize: 20 })
+  expect(mocks.queryReport).toHaveBeenCalledWith({ filters: { statuses: defaults }, columns: ids, page: 1, pageSize: 50 })
   expect(wrapper.find('.table-summary').text()).toBe('合计||24.00|3.0000|—')
   expect(wrapper.find('.result-alert').exists()).toBe(false)
   expect(select('已审核、已复审').props('multiple')).not.toBeUndefined()

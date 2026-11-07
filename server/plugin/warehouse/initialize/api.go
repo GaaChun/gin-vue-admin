@@ -30,6 +30,7 @@ func Api(_ context.Context) {
 		api("GET", "/warehouse/delivery/template", "下载送货单Excel模板"),
 		api("POST", "/warehouse/delivery/import", "导入送货单Excel"),
 		api("GET", "/warehouse/delivery/export", "导出送货单Excel"),
+		api("POST", "/warehouse/delivery/exportSelected", "导出所选送货单Excel"),
 		api("GET", "/warehouse/reconciliation/options", "查询历史快照筛选选项"),
 		api("POST", "/warehouse/reconciliation/query", "查询对账表"),
 		api("POST", "/warehouse/reconciliation/export", "导出全量对账表"),

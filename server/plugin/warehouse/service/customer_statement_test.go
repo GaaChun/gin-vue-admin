@@ -148,6 +148,7 @@ func TestCustomerStatementRejectsInvalidInputs(t *testing.T) {
 		{BrandID: 1, MonthFrom: "2024-02", MonthTo: "2024-01"},
 		{BrandID: 1, MonthFrom: "24-01", MonthTo: "2024-01"},
 		{BrandID: 1, MonthFrom: "1899-01", MonthTo: "2024-01"},
+		{BrandID: 1, MonthFrom: "2024-01", MonthTo: "2024-01", AmountMode: "unknown"},
 	} {
 		if _, err := NewReconciliationService(nil).CustomerStatement(context.Background(), in); err == nil {
 			t.Fatalf("invalid input accepted: %+v", in)
@@ -221,5 +222,62 @@ func TestCustomerStatementCrossYearAndEmptyDepartmentRetainTextAndLayout(t *test
 		if got != want {
 			t.Fatalf("width %s=%v expected template %s=%v", pair[0], got, pair[1], want)
 		}
+	}
+}
+
+func TestCustomerStatementAmountModesRoundLinesBeforeSumming(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		amounts []string
+		floor   string
+		normal  string
+	}{
+		{"below half", []string{"10.4"}, "10", "10.4"},
+		{"exact half", []string{"10.5"}, "10.5", "10.5"},
+		{"below next whole", []string{"10.99"}, "10.5", "10.99"},
+		{"round each line not aggregate", []string{"10.4", "10.99"}, "20.5", "21.39"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			db, deliveries := persistedDeliveryFixture(t)
+			for _, amount := range test.amounts {
+				note := createPersistedDelivery(t, deliveries, true, "1", amount)
+				day := time.Date(2026, 10, 1, 0, 0, 0, 0, statementZone)
+				if err := db.Model(&model.DeliveryNote{}).Where("id = ?", note.Note.ID).Update("delivered_at", day.UTC()).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			service := NewReconciliationService(db)
+			for _, mode := range []string{"floorHalf", "normal", ""} {
+				input := req.CustomerStatementInput{BrandID: 1, MonthFrom: "2026-10", MonthTo: "2026-10", AmountMode: mode}
+				data, err := service.CustomerStatement(context.Background(), input)
+				if err != nil {
+					t.Fatal(err)
+				}
+				book, err := excelize.OpenReader(bytes.NewReader(data))
+				if err != nil {
+					t.Fatal(err)
+				}
+				want := test.normal
+				if mode == "floorHalf" {
+					want = test.floor
+				}
+				for _, cell := range []string{"B3", "C3", "B6", "C6"} {
+					got := statementCell(t, book, "2026-10", cell)
+					if !decimal.RequireFromString(got).Equal(decimal.RequireFromString(want)) {
+						t.Fatalf("mode=%q cell=%s amount=%s want=%s", mode, cell, got, want)
+					}
+				}
+				book.Close()
+			}
+			var details []model.DeliveryDetail
+			if err := db.Order("id").Find(&details).Error; err != nil {
+				t.Fatal(err)
+			}
+			for i, detail := range details {
+				if !detail.Amount.Equal(decimal.RequireFromString(test.amounts[i])) {
+					t.Fatalf("export modified persisted amount: %s", detail.Amount)
+				}
+			}
+		})
 	}
 }

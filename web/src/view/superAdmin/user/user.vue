@@ -29,7 +29,7 @@
           >新增用户</el-button
         >
       </div>
-      <el-table :data="tableData" row-key="ID" :default-sort="{ prop: 'ID', order: 'descending' }" @sort-change="sortChange">
+      <el-table :data="tableData" row-key="ID" :default-sort="{ prop: 'ID', order: 'descending' }" :row-class-name="rowClassName" @row-click="toggleRow" @sort-change="sortChange">
         <el-table-column align="left" label="头像" min-width="75">
           <template #default="scope">
             <CustomPic style="margin-top: 8px" :pic-src="scope.row.headerImg" />
@@ -251,6 +251,7 @@
 </template>
 
 <script setup>
+  import { useToggleTableRow } from '@/utils/use-toggle-table-row'
   import {
     getUserList,
     setUserAuthorities,
@@ -272,6 +273,7 @@
   defineOptions({
     name: 'User'
   })
+  const { rowClassName, toggleRow } = useToggleTableRow()
 
   const appStore = useAppStore()
 

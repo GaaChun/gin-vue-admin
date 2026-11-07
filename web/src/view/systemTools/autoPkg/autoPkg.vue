@@ -10,7 +10,7 @@
           新增
         </el-button>
       </div>
-      <el-table :data="tableData">
+      <el-table :data="tableData" :row-class-name="rowClassName" @row-click="toggleRow">
         <el-table-column align="left" label="id" width="120" prop="ID" />
         <el-table-column
           align="left"
@@ -87,6 +87,7 @@
 </template>
 
 <script setup>
+  import { useToggleTableRow } from '@/utils/use-toggle-table-row'
   import {
     createPackageApi,
     getPackageApi,
@@ -100,6 +101,7 @@
   defineOptions({
     name: 'AutoPkg'
   })
+  const { rowClassName, toggleRow } = useToggleTableRow()
 
   const form = ref({
     packageName: '',

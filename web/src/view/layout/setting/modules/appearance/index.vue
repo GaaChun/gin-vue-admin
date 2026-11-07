@@ -62,6 +62,17 @@
 
       <div class="gva-theme-section-content">
         <div class="gva-theme-card-bg">
+          <SettingItem label="护眼模式">
+            <template #suffix>
+              <span class="text-xs text-gray-400 dark:text-gray-500 ml-2">暖色滤镜，调整后自动保存</span>
+            </template>
+            <el-switch v-model="config.eyeCare" aria-label="护眼模式" />
+          </SettingItem>
+          <SettingItem label="护眼强度">
+            <div class="w-39">
+              <el-slider v-model="config.eyeCareStrength" :min="0" :max="100" :disabled="!config.eyeCare" aria-label="护眼强度" />
+            </div>
+          </SettingItem>
           <SettingItem label="灰色模式">
             <template #suffix>
               <span class="text-xs text-gray-400 dark:text-gray-500 ml-2">降低色彩饱和度</span>

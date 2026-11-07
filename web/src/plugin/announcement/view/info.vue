@@ -95,6 +95,8 @@
         tooltip-effect="dark"
         :data="tableData"
         row-key="ID"
+        :row-class-name="rowClassName"
+        @row-click="toggleRow"
         @selection-change="handleSelectionChange"
       >
         <el-table-column type="selection" width="55" />
@@ -223,6 +225,7 @@
 </template>
 
 <script setup>
+  import { useToggleTableRow } from '@/utils/use-toggle-table-row'
   import {
     getInfoDataSource,
     createInfo,
@@ -248,6 +251,7 @@
   defineOptions({
     name: 'Info'
   })
+  const { rowClassName, toggleRow } = useToggleTableRow()
   const userStore = useUserStore()
   const saving = ref(false)
   let alive = true

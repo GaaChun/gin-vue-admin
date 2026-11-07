@@ -1,8 +1,7 @@
 <template>
-  <div class="gva-tabs">
+  <div ref="tabsRoot" class="gva-tabs">
     <el-tabs
       v-model="activeValue"
-      :closable="!(historys.length === 1 && $route.name === defaultRouter)"
       type="card"
       class="bg-white text-slate-700 dark:text-slate-500 dark:bg-slate-900 pt-1"
       @contextmenu.prevent="openContextMenu($event)"
@@ -16,6 +15,7 @@
         :label="item.meta.title"
         :name="getFmtString(item)"
         :tab="item"
+        :closable="!isHomeTab(item)"
         class="border-none"
       >
         <template #label>
@@ -55,13 +55,14 @@
 
 <script setup>
   import { emitter } from '@/utils/bus.js'
-  import { computed, onUnmounted, ref, watch, nextTick } from 'vue'
+  import { computed, onMounted, onUnmounted, ref, watch, nextTick } from 'vue'
   import { isNavigationFailure, useRoute, useRouter } from 'vue-router'
   import { useUserStore } from '@/pinia/modules/user'
   import { fmtTitle } from '@/utils/fmtRouterTitle'
   import { accountIdentity, isCreatedEditorRoute, routeTabKey, snapshotRoute } from '@/utils/route-state'
   import { completeTabClose, prepareTabClose } from '@/utils/tab-close'
   import { ElMessage } from 'element-plus'
+  import Sortable from 'sortablejs'
 
   defineOptions({
     name: 'HistoryComponent'
@@ -72,13 +73,23 @@
 
   const getFmtString = routeTabKey
   let previousRoute = snapshotRoute(route)
+  let pendingMigration
+  function captureMigration({ from, to }) {
+    pendingMigration = { from: routeTabKey(from), to: routeTabKey(router.resolve(to)) }
+  }
   const listeners = []
   const listen = (event, handler) => {
     emitter.on(event, handler)
     listeners.push([event, handler])
   }
+  listen('migrateRouteTab', captureMigration)
+  const removeMigrationHook = router.afterEach((to, from, failure) => {
+    if (failure) pendingMigration = undefined
+  })
 
   const historys = ref([])
+  const tabsRoot = ref(null)
+  let sortable
   const activeValue = ref('')
   const contextMenuVisible = ref(false)
 
@@ -112,7 +123,9 @@
   }
   let closingTabs = false
   const homeTab = () => ({ name: defaultRouter.value, meta: { title: '首页' }, query: {}, params: {} })
+  const isHomeTab = (item) => getFmtString(item) === getFmtString(homeTab())
   const closeTabs = async (targets, fallback) => {
+    targets = targets.filter(item => !isHomeTab(item))
     if (closingTabs || !targets.length) return
     closingTabs = true
     const owner = accountIdentity(userStore.userInfo)
@@ -208,8 +221,11 @@
       if (to.name === 'Login' || to.name === 'Reload') {
         return
       }
-      // Returning to an open document is a tab switch, not a draft being saved.
-      if (!historys.value.some(item => isSame(item, to)) && isCreatedEditorRoute(previousRoute, to)) {
+      const migrating = pendingMigration?.from === routeTabKey(previousRoute) && pendingMigration.to === routeTabKey(to)
+      pendingMigration = undefined
+      // Opening another document is a tab switch, not necessarily a save.
+      if (!historys.value.some(item => isSame(item, to)) &&
+          (migrating || (previousRoute.query?.whDelivery !== '1' && isCreatedEditorRoute(previousRoute, to)))) {
         historys.value = historys.value.filter(item => !isSame(item, previousRoute))
       }
       previousRoute = snapshotRoute(to)
@@ -303,6 +319,7 @@
     ]
     historys.value =
       JSON.parse(sessionStorage.getItem('historys')) || initHistorys
+    if (!historys.value.some(isHomeTab)) historys.value.unshift(homeTab())
     setTab(route)
     if (!window.sessionStorage.getItem('activeValue')) {
       activeValue.value = getFmtString(route)
@@ -316,7 +333,25 @@
   }
   initPage()
 
+  onMounted(() => {
+    const nav = tabsRoot.value?.querySelector('.el-tabs__nav')
+    if (!nav) return
+    sortable = Sortable.create(nav, {
+      draggable: '.el-tabs__item',
+      onEnd({ oldIndex, newIndex, item }) {
+        if (oldIndex == null || newIndex == null || oldIndex === newIndex) return
+        // Restore the DOM before Vue applies the corresponding reactive reorder.
+        nav.insertBefore(item, nav.children[oldIndex + (newIndex < oldIndex ? 1 : 0)] || null)
+        const reordered = [...historys.value]
+        reordered.splice(newIndex, 0, reordered.splice(oldIndex, 1)[0])
+        historys.value = reordered
+      }
+    })
+  })
+
   onUnmounted(() => {
+    sortable?.destroy()
+    removeMigrationHook()
     listeners.forEach(([event, handler]) => emitter.off(event, handler))
   })
 

@@ -89,11 +89,27 @@
     type: Boolean
   })
 
+  let saving = false
+  let pending = false
   const saveConfig = async () => {
-    const res = await setSelfSetting(config.value)
-    if (res.code === 0) {
-      localStorage.setItem('originSetting', JSON.stringify(config.value))
-      ElMessage.success('保存成功')
+    pending = true
+    if (saving) return
+    saving = true
+    try {
+      while (pending) {
+        pending = false
+        const settings = { ...config.value }
+        try {
+          const res = await setSelfSetting(settings)
+          if (res.code !== 0) throw new Error(res.msg || '保存失败')
+          localStorage.setItem('originSetting', JSON.stringify(settings))
+          if (!pending) ElMessage.success('保存成功')
+        } catch (error) {
+          if (!pending) ElMessage.error(error?.message || '保存失败，请重新调整设置重试')
+        }
+      }
+    } finally {
+      saving = false
     }
   }
 
@@ -101,9 +117,7 @@
     appStore.resetConfig()
   }
 
-  watch(config, async () => {
-    await saveConfig();
-  }, { deep: true });
+  watch(config, saveConfig, { deep: true })
 </script>
 
 <style lang="scss">

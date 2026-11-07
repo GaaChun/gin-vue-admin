@@ -218,9 +218,10 @@ type ReconciliationQuery struct {
 
 // CustomerStatementInput exports one customer's inclusive calendar-month range.
 type CustomerStatementInput struct {
-	BrandID   uint   `json:"brandId" binding:"required,gt=0"`
-	MonthFrom string `json:"monthFrom" binding:"required"`
-	MonthTo   string `json:"monthTo" binding:"required"`
+	BrandID    uint   `json:"brandId" binding:"required,gt=0"`
+	MonthFrom  string `json:"monthFrom" binding:"required"`
+	MonthTo    string `json:"monthTo" binding:"required"`
+	AmountMode string `json:"amountMode"`
 }
 
 type UnitListQuery struct {
@@ -271,6 +272,11 @@ type DeliveryListQuery struct {
 	CreatedBy     string     `json:"createdBy,omitempty" form:"createdBy"`
 	UpdatedBy     string     `json:"updatedBy,omitempty" form:"updatedBy"`
 	ReviewedBy    string     `json:"reviewedBy,omitempty" form:"reviewedBy"`
+}
+
+// ExportSelectedDeliveryInput selects at most one page of delivery notes for export.
+type ExportSelectedDeliveryInput struct {
+	IDs []uint `json:"ids" binding:"required,min=1,max=100,dive,gt=0"`
 }
 
 // ReportSchemeListQuery filters paginated report schemes.

@@ -23,6 +23,8 @@
       </div>
       <el-table
         :data="tableData"
+        :row-class-name="rowClassName"
+        @row-click="toggleRow"
         style="width: 100%"
         tooltip-effect="dark"
         row-key="ID"
@@ -151,6 +153,7 @@
 </template>
 
 <script setup>
+import { useToggleTableRow } from '@/utils/use-toggle-table-row'
 import {
   getApiTokenList,
   createApiToken,
@@ -160,6 +163,7 @@ import { getUserList } from '@/api/user'
 import { ref, computed } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { formatDate } from '@/utils/format'
+const { rowClassName, toggleRow } = useToggleTableRow()
 
 const page = ref(1)
 const total = ref(0)

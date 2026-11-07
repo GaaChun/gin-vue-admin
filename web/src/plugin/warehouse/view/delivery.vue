@@ -6,13 +6,13 @@
           <div v-show="group.key === 'basic' || moreFiltersOpen" :data-filter-group="group.key">
             <el-form-item v-for="field in group.fields" :key="field.key" :label="field.label" :data-filter-key="field.key">
               <el-input v-if="field.key === 'number'" v-model="filters.number" clearable placeholder="输入送货单号关键字" @keyup.enter="search" />
-              <el-date-picker v-else-if="field.key === 'dates'" v-model="filters.dates" type="daterange" value-format="YYYY-MM-DD" start-placeholder="开始日期" end-placeholder="结束日期" />
+              <el-date-picker v-else-if="field.key === 'dates'" v-model="filters.dates" class="delivery-date-range" type="daterange" :default-value="previousAndCurrentMonth()" :shortcuts="dateShortcuts" popper-class="warehouse-date-popper" value-format="YYYY-MM-DD" start-placeholder="开始日期" end-placeholder="结束日期" />
               <el-select v-else-if="field.key === 'brandId'" v-model="filters.brandId" clearable filterable default-first-option automatic-dropdown :filter-method="(value) => listCustomerSearch = value" class="brand-select" @visible-change="listCustomerSearch = ''">
                 <el-option v-for="brand in filteredListBrands" :key="idOf(brand)" :value="idOf(brand)" :label="brand.name"><div class="delivery-option-main"><span>{{ brand.name }}</span><small>{{ brand.code }}</small></div></el-option>
               </el-select>
               <MaterialFilter v-else-if="field.key === 'materialIds'" v-model="filters.materialIds" :materials="materials" />
               <el-input v-else-if="['department', 'detailRemark', 'createdBy', 'updatedBy', 'reviewedBy'].includes(field.key)" v-model="filters[field.key]" clearable :placeholder="`输入${field.label}关键字`" @keyup.enter="search" />
-              <el-date-picker v-else-if="['createdAt', 'updatedAt', 'reviewedAt'].includes(field.key)" v-model="filters[field.key]" type="daterange" value-format="YYYY-MM-DD" :start-placeholder="`开始${field.label}`" :end-placeholder="`结束${field.label}`" />
+              <el-date-picker v-else-if="['createdAt', 'updatedAt', 'reviewedAt'].includes(field.key)" v-model="filters[field.key]" class="delivery-date-range" type="daterange" :default-value="previousAndCurrentMonth()" value-format="YYYY-MM-DD" :start-placeholder="`开始${field.label}`" :end-placeholder="`结束${field.label}`" />
               <el-select v-else-if="field.key === 'status'" v-model="filters.status" clearable class="status-select"><el-option label="未审核" value="draft" /><el-option label="已审核" value="reviewed" /><el-option label="已复审" value="reReviewed" /></el-select>
             </el-form-item>
           </div>
@@ -32,6 +32,7 @@
           <el-button data-action="delivery-import" :loading="fileBusy" :disabled="fileBusy">导入 Excel</el-button>
         </el-upload>
         <el-button data-action="delivery-export" :loading="fileBusy" :disabled="fileBusy" @click="runFileAction('export')">导出筛选全部</el-button>
+        <el-button data-action="delivery-export-selected" :loading="fileBusy" :disabled="fileBusy || !selectedNotes.length" @click="exportSelectedNotes(selectedNotes.map(idOf))">导出所选（{{ selectedNotes.length }}）</el-button>
         <el-button v-if="!optionsReady" :loading="optionsLoading" @click="loadOptions">重新加载候选资料</el-button>
         <el-button data-action="review-selected" type="success" :disabled="!selectedDrafts.length || actionLoading" :loading="batchLoading === 'review'" @click="batchTransition('review')">审核</el-button>
         <el-button data-action="unreview-selected" type="warning" :disabled="!selectedReviewed.length || actionLoading" :loading="batchLoading === 'unreview'" @click="batchTransition('unreview')">反审核</el-button>
@@ -40,14 +41,14 @@
         <el-button data-action="delete-selected" type="danger" :disabled="!selectedDrafts.length || actionLoading" :loading="batchLoading === 'delete'" @click="batchTransition('delete')">删除</el-button>
         <el-button @click="router.push({ name: 'warehouseDeliveryDisplaySettings' })">单据展示设置</el-button>
       </div>
-      <p class="editor-hint">仅支持非空 .xlsx 文件，最大 20MiB。导入按单号替换未审核单据的全部明细，任一行失败整份文件回滚；导出包含当前筛选全部单据，不限于已选项。</p>
+      <p class="editor-hint">仅支持非空 .xlsx 文件，最大 20MiB。导入按单号替换未审核单据的全部明细，任一行失败整份文件回滚；筛选导出包含当前筛选全部单据，所选导出每张单据单独生成一个工作表。</p>
       <el-alert v-if="listError" :title="listError" type="error" show-icon :closable="false" />
-      <el-table :key="`${displaySettings.list.columns.join(',')}:${displaySettings.list.showActions}`" ref="listTable" v-loading="listLoading" :data="notes" :row-key="idOf" border size="small" :default-sort="sortBy ? { prop: sortBy, order: sortOrder === 'asc' ? 'ascending' : 'descending' } : undefined" @sort-change="changeSort" @header-dragend="onHeaderDragEnd" @selection-change="selectionChanged" @row-dblclick="openExisting($event)">
+      <el-table :key="`${displaySettings.list.columns.join(',')}:${displaySettings.list.showActions}`" ref="listTable" v-loading="listLoading" :data="notes" :row-key="idOf" :row-class-name="rowClassName" border size="small" :default-sort="sortBy ? { prop: sortBy, order: sortOrder === 'asc' ? 'ascending' : 'descending' } : undefined" @sort-change="changeSort" @header-dragend="onHeaderDragEnd" @selection-change="selectionChanged" @row-click="toggleListRow" @row-dblclick="openExisting($event)">
         <el-table-column type="selection" column-key="__selection" :width="columnWidths.__selection || 48" :selectable="selectableNote" />
         <el-table-column type="index" column-key="__index" label="序号" :width="columnWidths.__index || 65" align="center" :index="pageIndex" />
         <el-table-column v-for="column in orderedDisplayColumns" :key="column.key" :prop="column.key" :label="column.label" :width="displaySettings.list.widths[column.key] || column.width" min-width="80" :align="column.key === 'totalAmount' ? 'center' : 'left'" sortable="custom">
           <template #default="{ row }">
-            <el-tag v-if="column.key === 'status'" :type="statusType(row.status)">{{ statusLabel(row.status) }}</el-tag>
+            <el-tag v-if="column.key === 'status'" effect="dark" size="large" :type="statusType(row.status)">{{ statusLabel(row.status) }}</el-tag>
             <span v-else-if="column.key === 'deliveredAt'">{{ displayDate(row.deliveredAt) }}</span>
             <span v-else-if="column.key === 'createdAt'">{{ displayTime(row.CreatedAt ?? row.createdAt) }}</span>
             <span v-else-if="column.key === 'updatedAt'">{{ displayTime(row.updatedAt ?? row.UpdatedAt) }}</span>
@@ -74,8 +75,11 @@
     <div v-if="detailRoute" v-loading="editorLoading" class="delivery-detail-page">
       <header class="delivery-detail-heading">
         <h2>{{ idOf(note) ? '送货单详情' : '新建送货单' }}</h2>
-        <el-tag v-if="idOf(note)" :type="statusType(note.status)">{{ statusLabel(note.status) }}</el-tag>
-        <el-tag v-else type="info">未保存</el-tag>
+        <div class="delivery-detail-heading-actions">
+          <el-tag v-if="idOf(note)" effect="dark" size="large" :type="statusType(note.status)">{{ statusLabel(note.status) }}</el-tag>
+          <el-tag v-else type="info">未保存</el-tag>
+          <el-button data-action="delivery-export-current" :loading="fileBusy" :disabled="fileBusy || !idOf(note) || dirty || saving" title="只导出已保存内容；有未保存修改时请先保存" @click="exportCurrentDelivery">导出当前单据</el-button>
+        </div>
       </header>
       <div class="delivery-detail-scroll">
       <div class="delivery-editor">
@@ -220,13 +224,17 @@ import { getUserList, setSelfSetting } from '@/api/user'
 import { useUserStore } from '@/pinia/modules/user'
 import { allOptions, idOf, pageSequenceNumber, request, showError } from '../api/common'
 import { reserveMasterCode, saveMaster, suggestMasterMnemonic } from '../api/master'
-import { downloadDeliveryTemplate, exportDelivery, importDelivery } from '../api/delivery'
+import { downloadDeliveryTemplate, exportDelivery, exportSelectedDelivery, importDelivery } from '../api/delivery'
 import { useTableWidths } from '../use-table-widths'
 import { DISPLAY_SETTING_KEY, FILTER_FIELDS, LIST_FIELDS, DETAIL_FIELDS, normalizeDisplaySettings, getDefaultDateRange } from '../delivery-display'
 import { calculateAmount, decimalError, deliveryCellTarget, deliveryForwardTarget, formatScaled, parseScaled, settleDeliveryNumber, trimDecimal, updateDeliveryNumber } from '../delivery-input'
 import { matchesMasterKeyword } from '../master-search'
 import { registerTabClose } from '@/utils/tab-close'
+import { emitter } from '@/utils/bus'
+import { routeTabKey, snapshotRoute } from '@/utils/route-state'
 import { readDeliveryListState, writeDeliveryListState, clearDeliveryListState } from '../delivery-list-state'
+import { dateShortcuts, previousAndCurrentMonth } from '../date-shortcuts'
+import { useToggleTableRow } from '@/utils/use-toggle-table-row'
 
 defineOptions({ name: 'WarehouseDelivery' })
 const base = '/warehouse/delivery'
@@ -246,13 +254,13 @@ const importErrorsVisible = ref(false)
 const importErrors = ref([])
 const importErrorMessage = ref('')
 const page = ref(1)
-const pageSize = ref(20)
+const pageSize = ref(50)
 const total = ref(0)
 const filters = reactive({ number: '', dates: [], brandId: undefined, materialIds: [], status: '', department: '', detailRemark: '', createdBy: '', updatedBy: '', reviewedBy: '', createdAt: [], updatedAt: [], reviewedAt: [] })
 const tableWidthKey = 'warehouse.delivery.list'
 const { widths: columnWidths, load: loadColumnWidths, headerDragEnd } = useTableWidths()
 const userStore = useUserStore()
-const viewRouteKey = route.fullPath
+const viewRouteKey = computed(() => route.fullPath)
 let stateAccount = accountKey()
 let viewActive = true
 let editorDocument = ''
@@ -263,7 +271,7 @@ const closePromptOpen = ref(false)
 const closePromptSaving = ref(false)
 let resolveClosePrompt
 function accountKey() { return String(idOf(userStore.userInfo) || '') }
-function currentView() { return viewActive && route.fullPath === viewRouteKey }
+function currentView() { return viewActive && router.currentRoute.value.fullPath === route.fullPath }
 function sessionKey(kind, account = stateAccount) { return `warehouse.delivery.${account}.${kind}` }
 function readSession(kind) {
   if (!stateAccount) return null
@@ -292,6 +300,7 @@ const sortBy = ref('')
 const sortOrder = ref('')
 const usersById = ref(new Map())
 const listTable = ref()
+const { rowClassName, toggleRow } = useToggleTableRow()
 function pageIndex(index) { return pageSequenceNumber(index, page.value, pageSize.value) }
 const selectedNotes = ref([])
 const batchLoading = ref('')
@@ -300,7 +309,7 @@ const selectedReviewed = computed(() => selectedNotes.value.filter((row) => row.
 const selectedReReviewed = computed(() => selectedNotes.value.filter((row) => row.status === 'reReviewed'))
 const reReviewDialog = reactive({ open: false, batch: false, targets: [], opinion: '' })
 function statusLabel(status) { return { draft: '未审核', reviewed: '已审核', reReviewed: '已复审' }[status] || status }
-function statusType(status) { return { draft: 'info', reviewed: 'success', reReviewed: 'primary' }[status] || 'info' }
+function statusType(status) { return { draft: 'danger', reviewed: 'success', reReviewed: 'primary' }[status] || 'info' }
 function openReReview(targets, batch = false) {
   if (actionLoading.value || batchLoading.value) return
   const eligible = targets.filter((row) => row.status === 'reviewed')
@@ -315,6 +324,12 @@ async function confirmReReview() {
 }
 function selectionChanged(rows) { selectedNotes.value = rows }
 function selectableNote(row) { return ['draft', 'reviewed', 'reReviewed'].includes(row.status) }
+function toggleListRow(row, column, event) {
+  if (!selectableNote(row) || column?.type === 'selection' || event?.detail > 1) return
+  if (event?.target?.closest?.('a, button, input, select, textarea, label, [role="button"], .el-checkbox')) return
+  listTable.value?.toggleRowSelection(row)
+  toggleRow(row, column, event)
+}
 async function batchTransition(action, confirmedTargets, opinion) {
   if (batchLoading.value || actionLoading.value) return
   const actor = stateAccount
@@ -730,6 +745,15 @@ async function runFileAction(action) {
     else await exportDelivery(buildDeliveryQuery())
   } catch (error) { showError(error) } finally { fileBusy.value = false }
 }
+async function exportSelectedNotes(ids, filename = '送货单多选导出.xlsx') {
+  if (fileBusy.value || !ids.length) return
+  fileBusy.value = true
+  try { await exportSelectedDelivery(ids, filename) } catch (error) { showError(error) } finally { fileBusy.value = false }
+}
+async function exportCurrentDelivery() {
+  const id = idOf(note.value)
+  if (id) await exportSelectedNotes([id], `送货单-${note.value.number || id}.xlsx`)
+}
 async function loadList() {
   const sequence = ++listSequence
   listLoading.value = true
@@ -849,7 +873,7 @@ function restoreListState() {
   Object.assign(filters, { number: '', dates: getDefaultDateRange(displaySettings.value.dateDefault), brandId: undefined, materialIds: [], status: '', department: '', detailRemark: '', createdBy: '', updatedBy: '', reviewedBy: '', createdAt: [], updatedAt: [], reviewedAt: [] }, state?.filters)
   clearHiddenFilters()
   page.value = state?.page || 1
-  pageSize.value = state?.pageSize || 20
+  pageSize.value = state?.pageSize || 50
   sortBy.value = state?.sortBy === 'brandNameSnapshot' ? 'brandName' : state?.sortBy || ''
   sortOrder.value = state?.sortOrder || ''
   moreFiltersOpen.value = !!state?.moreFiltersOpen
@@ -985,8 +1009,8 @@ function filterBrands(query) {
   customerSearch.value = query
 }
 function handleBrandVisibility(visible) {
-  if (visible) loadOptions()
-  if (!visible) customerSearch.value = ''
+  if (visible) { loadOptions(); nextTick(() => { customerSearch.value = '' }) }
+  else customerSearch.value = ''
 }
 function openSelect(select) {
   nextTick(() => { if (select) select.expanded = true })
@@ -1288,6 +1312,9 @@ async function save(continueNew = false, review = false, forClose = false, autom
   const id = idOf(note.value)
   const actor = stateAccount
   const data = { ...(id ? { id, version: note.value.version } : { reservationToken: reservation.token }), brandId: form.brandId, department: form.department.trim(), deliveredAt: `${form.deliveredAt}T00:00:00+08:00`, details }
+  const submittedRows = rows.value.map((row, index) => ({ row, index })).filter(({ row }) => !isEmptyRow(row))
+  const submittedSignature = JSON.parse(signature())
+  const focusedElement = document.activeElement?.closest?.('.delivery-page') ? document.activeElement : null
   if (review) data.review = true
   saving.value = true
   try {
@@ -1309,23 +1336,23 @@ async function save(continueNew = false, review = false, forClose = false, autom
       const savedNote = saved?.note ?? saved?.Note
       const savedId = id || idOf(savedNote)
       editorDocument = String(savedId)
-      if (automatic) {
-        note.value = savedNote
-        const details = saved.details ?? saved.Details
-        rows.value.filter(row => !isEmptyRow(row)).forEach((row, index) => { row.id = idOf(details[index]) })
-        savedSignature.value = signature()
-        conflictMessage.value = ''
-      } else await readAggregate(saved)
-      if (!id && !forClose) {
-        const query = { ...route.query, whDelivery: '1', whId: String(savedId) }
-        delete query.whNew
-        if (automatic) writeSession(`draft.${savedId}`, {
+      const savedDetails = saved.details ?? saved.Details
+      if (!savedNote || !Array.isArray(savedDetails)) throw new Error('送货单详情结构无效')
+      note.value = savedNote
+      submittedRows.forEach(({ row, index }, detailIndex) => {
+        row.id = idOf(savedDetails[detailIndex])
+        submittedSignature.details[index][0] = row.id
+      })
+      savedSignature.value = JSON.stringify(submittedSignature)
+      conflictMessage.value = ''
+      if (!forClose && (!id || route.query.whNew === '1')) {
+        writeSession(`draft.${savedId}`, {
           note: { ...note.value }, form: { ...form }, rows: rows.value,
           savedSignature: savedSignature.value, detailSortBy: detailSortBy.value,
           detailSortOrder: detailSortOrder.value, lineCategoryId: lineCategoryId.value,
           focusRow: rows.value.findIndex(row => row.rowKey === activeRowKey.value), focusField: activeCellField
         })
-        await router.push({ name: route.name, query })
+        if (currentView()) await migrateSavedRoute(savedId)
       }
     }
     if (!automatic) ElMessage.success(review ? '送货单保存并审核成功' : continueNew ? '保存成功，可继续新增送货单' : '送货单保存成功')
@@ -1334,6 +1361,11 @@ async function save(continueNew = false, review = false, forClose = false, autom
   } catch (error) { if (actor === accountKey()) reportEditorError(error); return false } finally {
     if (actor === accountKey()) {
       saving.value = false
+      if (focusedElement?.isConnected &&
+          (document.activeElement === document.body || document.activeElement === focusedElement)) {
+        await nextTick()
+        focusedElement.focus()
+      }
       if (automatic) {
         if (dirty.value) persistEditorDraft()
         const active = rows.value.find(row => row.rowKey === activeRowKey.value)
@@ -1393,7 +1425,7 @@ async function saveBeforeTabClose() {
   try { if (await save(false, false, true)) finishClosePrompt(true) }
   finally { closePromptSaving.value = false }
 }
-const unregisterTabClose = registerTabClose(route, {
+const closeHandler = {
   beforeClose() {
     if (!detailRoute.value) return true
     if (saving.value || actionLoading.value || rowsLoading.value || editorLoading.value) {
@@ -1411,7 +1443,12 @@ const unregisterTabClose = registerTabClose(route, {
       if (route.query.whNew === '1') clearEditorDraft('new')
     } else clearDeliveryListState(stateAccount, route)
   }
-})
+}
+let unregisterTabClose = () => {}
+watch(() => routeTabKey(route), () => {
+  unregisterTabClose()
+  unregisterTabClose = registerTabClose(route, closeHandler)
+}, { immediate: true, flush: 'sync' })
 // Discard the old persistent filter cache; only open tabs retain list state now.
 sessionStorage.removeItem(sessionKey('listState'))
 restoreListState()
@@ -1442,6 +1479,7 @@ onMounted(() => document.addEventListener('pointerdown', handleEditorPointerDown
 watch(() => displaySettings.value.list.columns, () => { selectedNotes.value = [] })
 async function restoreRouteEditor() {
   if (!currentView()) return
+  if (route.query.whId && String(route.query.whId) === editorDocument && editorReady) return
   const { whDelivery: detail, whId: id, whNew: isNew } = route.query
   persistEditorDraft()
   if (detail !== '1' || (!id && isNew !== '1')) {
@@ -1453,14 +1491,19 @@ async function restoreRouteEditor() {
   if (id) await initializeExisting({ ID: Number(id) })
   else await initializeNew()
 }
+async function migrateSavedRoute(id) {
+  const query = { ...route.query, whId: String(id) }
+  delete query.whNew
+  const to = { name: route.name, params: { ...route.params }, query, hash: route.hash || '' }
+  emitter.emit('migrateRouteTab', { from: snapshotRoute(route), to })
+  await router.replace(to)
+}
 let activatedOnce = false
 onActivated(() => {
-  if (router.currentRoute.value.fullPath !== viewRouteKey) return
+  if (router.currentRoute.value.fullPath !== route.fullPath) return
   viewActive = true
   if (route.query.whNew === '1' && idOf(note.value)) {
-    const query = { ...route.query, whId: String(idOf(note.value)) }
-    delete query.whNew
-    router.replace({ name: route.name, query })
+    migrateSavedRoute(idOf(note.value))
     activatedOnce = true
     return
   }
@@ -1505,6 +1548,9 @@ watch(() => [route.query.whDelivery, route.query.whId, route.query.whNew], resto
 
 <style scoped>
 .delivery-page :deep(.el-table) { font-size: 14px; }
+.delivery-filters :deep(.delivery-date-range) { width: 270px; }
+.delivery-page :deep(.el-table .el-checkbox__inner) { width: 16px; height: 16px; }
+.delivery-page :deep(.el-table .el-checkbox__inner::after) { width: 4px; height: 8px; left: 50%; top: 50%; }
  .detail-table :deep(.el-input), .detail-table :deep(.el-select) { width: 100%; min-height: 22px; }
  .detail-table :deep(.el-input__wrapper), .detail-table :deep(.el-select__wrapper) { min-height: 22px; padding-top: 0; padding-bottom: 0; }
  .detail-table :deep(.editable-cell) { display: block; width: 100%; height: 24px; line-height: 22px; box-sizing: border-box; border: 1px dashed transparent; border-radius: 2px; cursor: text; }
@@ -1530,6 +1576,7 @@ watch(() => [route.query.whDelivery, route.query.whId, route.query.whNew], resto
  .delivery-detail-page { display: flex; flex-direction: column; height: calc(100vh - 150px); min-height: 320px; overflow: hidden; }
  .delivery-detail-heading { display: flex; align-items: center; gap: 12px; flex: 0 0 auto; padding: 0 0 12px; }
  .delivery-detail-heading h2 { margin: 0; font-size: 20px; font-weight: 600; }
+.delivery-detail-heading-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
  .delivery-detail-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 0 4px 16px; }
  .delivery-detail-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex: 0 0 auto; padding: 12px 0 0; border-top: 1px solid var(--el-border-color); background: var(--el-bg-color); }
  .delivery-detail-actions { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 8px; }

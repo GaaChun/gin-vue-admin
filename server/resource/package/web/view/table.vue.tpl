@@ -154,6 +154,8 @@ getDataSourceFunc()
         tooltip-effect="dark"
         :data="tableData"
         row-key="{{.PrimaryField.FieldJson}}"
+        :row-class-name="rowClassName"
+        @row-click="toggleRow"
         @selection-change="handleSelectionChange"
         {{- if .NeedSort}}
         @sort-change="sortChange"
@@ -256,6 +258,7 @@ getDataSourceFunc()
 </template>
 
 <script setup>
+import { useToggleTableRow } from '@/utils/use-toggle-table-row'
 import {
   {{- if .HasDataSource }}
     get{{.StructName}}DataSource,
@@ -315,6 +318,7 @@ import ExportTemplate from '@/components/exportExcel/exportTemplate.vue'
 defineOptions({
     name: '{{.StructName}}'
 })
+const { rowClassName, toggleRow } = useToggleTableRow()
 
 {{- if .AutoCreateBtnAuth }}
 // 按钮权限实例化

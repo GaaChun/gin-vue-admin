@@ -85,6 +85,8 @@
         tooltip-effect="dark"
         :data="tableData"
         row-key="ID"
+        :row-class-name="rowClassName"
+        @row-click="toggleRow"
         @selection-change="handleSelectionChange"
       >
         <el-table-column type="selection" width="55" />
@@ -505,6 +507,7 @@
 </template>
 
 <script setup>
+  import { useToggleTableRow } from '@/utils/use-toggle-table-row'
   import {
     createSysExportTemplate,
     deleteSysExportTemplate,
@@ -531,6 +534,7 @@
   defineOptions({
     name: 'ExportTemplate'
   })
+  const { rowClassName, toggleRow } = useToggleTableRow()
 
   const templatePlaceholder = `模板信息格式：key标识数据库column列名称（在join模式下需要写为 table.column），value标识导出excel列名称，如key为数据库关键字或函数，请按照关键字的处理模式处理，当前以mysql为例，如下：
 {

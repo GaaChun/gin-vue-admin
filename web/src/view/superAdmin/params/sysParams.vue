@@ -100,6 +100,8 @@
         tooltip-effect="dark"
         :data="tableData"
         row-key="ID"
+        :row-class-name="rowClassName"
+        @row-click="toggleRow"
         @selection-change="handleSelectionChange"
       >
         <el-table-column type="selection" width="55" />
@@ -285,6 +287,7 @@
 </template>
 
 <script setup>
+  import { useToggleTableRow } from '@/utils/use-toggle-table-row'
   import {
     createSysParams,
     deleteSysParams,
@@ -303,6 +306,7 @@
   defineOptions({
     name: 'SysParams'
   })
+  const { rowClassName, toggleRow } = useToggleTableRow()
 
   // 控制更多查询条件显示/隐藏状态
   const showAllQuery = ref(false)

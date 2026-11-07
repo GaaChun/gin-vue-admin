@@ -34,6 +34,8 @@
         tooltip-effect="dark"
         :tree-props="{ children: 'children'}"
         row-key="ID"
+        :row-class-name="rowClassName"
+        @row-click="toggleRow"
         default-expand-all
       >
         <el-table-column type="selection" width="55" />
@@ -178,6 +180,7 @@
 </template>
 
 <script setup>
+  import { useToggleTableRow } from '@/utils/use-toggle-table-row'
   import {
     createSysDictionaryDetail,
     deleteSysDictionaryDetail,
@@ -194,6 +197,7 @@
   defineOptions({
     name: 'SysDictionaryDetail'
   })
+  const { rowClassName, toggleRow } = useToggleTableRow()
 
   const appStore = useAppStore()
   const searchName = ref('')

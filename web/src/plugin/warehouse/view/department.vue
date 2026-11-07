@@ -8,7 +8,7 @@
       <el-alert v-if="pageError" :title="pageError" type="error" :closable="false" show-icon />
       <div class="gva-table-box">
         <div class="gva-btn-list"><el-button type="primary" @click="openEditor()">新建部门</el-button><el-button :loading="loading" @click="load">刷新</el-button></div>
-        <el-table v-loading="loading" :data="rows" :row-key="idOf" border @row-dblclick="openEditor">
+        <el-table v-loading="loading" :data="rows" :row-key="idOf" :row-class-name="rowClassName" border @row-click="toggleRow" @row-dblclick="openEditor">
           <el-table-column type="index" label="序号" width="70" :index="index => pageSequenceNumber(index, page, pageSize)" />
           <el-table-column prop="name" label="部门名称" min-width="180" show-overflow-tooltip />
           <el-table-column prop="mnemonic" label="助记符" min-width="180" show-overflow-tooltip />
@@ -49,10 +49,12 @@ import { useUserStore } from '@/pinia/modules/user'
 import { getUserList } from '@/api/user'
 import { formatDate } from '@/utils/format'
 import { accountIdentity, routeTabKey, savedMasterRoute, snapshotRoute } from '@/utils/route-state'
+import { useToggleTableRow } from '@/utils/use-toggle-table-row'
 import { idOf, pageSequenceNumber, showError } from '../api/common'
 import { deleteMaster, detailMaster, listMaster, saveMaster } from '../api/master'
 
 defineOptions({ name: 'WarehouseDepartment' })
+const { rowClassName, toggleRow } = useToggleTableRow()
 const route = snapshotRoute(useRoute())
 const router = useRouter()
 const userStore = useUserStore()

@@ -76,6 +76,7 @@ func (r *router) Init(group *gin.RouterGroup) {
 	delivery.GET("/template", deliveryHandler.Template)
 	delivery.POST("/import", deliveryHandler.ImportExcel)
 	delivery.GET("/export", deliveryHandler.ExportExcel)
+	delivery.POST("/exportSelected", deliveryHandler.ExportSelected)
 	report := group.Group("/reconciliation")
 	reportHandler := api.DefaultReconciliationAPI()
 	report.GET("/columns", reportHandler.Columns)

@@ -31,6 +31,8 @@
       <el-table
         ref="multipleTable"
         :data="tableData"
+        :row-class-name="rowClassName"
+        @row-click="toggleRow"
         style="width: 100%"
         tooltip-effect="dark"
         row-key="ID"
@@ -136,6 +138,7 @@
 </template>
 
 <script setup>
+  import { useToggleTableRow } from '@/utils/use-toggle-table-row'
   import {
     deleteSysOperationRecord,
     getSysOperationRecordList,
@@ -148,6 +151,7 @@
   defineOptions({
     name: 'SysOperationRecord'
   })
+  const { rowClassName, toggleRow } = useToggleTableRow()
 
   const page = ref(1)
   const total = ref(0)

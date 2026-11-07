@@ -17,7 +17,7 @@ const mocks = vi.hoisted(() => ({
   ]
 }))
 vi.mock('@/pinia/modules/user', () => ({ useUserStore: () => mocks.user }))
-vi.mock('vue-router', () => ({ useRoute: () => mocks.route, useRouter: () => ({ push: vi.fn() }) }))
+vi.mock('vue-router', () => ({ useRoute: () => mocks.route, useRouter: () => ({ push: vi.fn(), currentRoute: { get value() { return mocks.route } } }) }))
 vi.mock('@/api/user', () => ({ getUserList: async () => ({ code: 0, data: { list: [] } }), setSelfSetting: vi.fn() }))
 vi.mock('../api/common', () => ({
   request: mocks.request,
@@ -58,6 +58,20 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 const headers = selector => wrapper.findAll(`${selector} .el-table__header-wrapper th .cell`).map(cell => cell.text())
+
+it('toggles the actual selected delivery when a list row is clicked', async () => {
+  setup({})
+  await flushPromises()
+  wrapper.vm.$.setupState.notes = [{ id: 1, number: 'SK1', status: 'draft' }]
+  await flushPromises()
+  const cell = wrapper.find('.delivery-page .el-table__body tbody tr td:nth-child(3)')
+  await cell.trigger('click')
+  await flushPromises()
+  expect(wrapper.vm.$.setupState.selectedNotes.map(row => row.id)).toEqual([1])
+  await cell.trigger('click')
+  await flushPromises()
+  expect(wrapper.vm.$.setupState.selectedNotes).toEqual([])
+})
 
 it('applies saved column order and filter placement, including changes made while the list is cached', async () => {
   setup({ filters: { basic: ['dates', 'department'], more: ['number'] }, list: { columns: ['totalAmount', 'number'], widths: {} } })

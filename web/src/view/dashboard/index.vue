@@ -3,7 +3,7 @@
     <header class="mb-5">
       <p class="text-xs tracking-[0.2em] text-slate-500 dark:text-slate-400">WAREHOUSE · DELIVERY</p>
       <h1 class="mt-2 text-2xl font-semibold text-slate-900 dark:text-white">送货单工作台</h1>
-      <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">送货单状态与本月单据数量</p>
+      <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">送货单状态、录入量与客户金额</p>
     </header>
 
     <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" class="mb-4" />
@@ -34,16 +34,36 @@
         </div>
       </el-card>
     </div>
+    <section class="mt-6 grid grid-cols-1 gap-4 xl:grid-cols-2">
+      <el-card shadow="never" class="!rounded-xl">
+        <h2 class="font-semibold">每日送货单录入量（{{ dashboard?.month || '当月' }}）</h2>
+        <!-- <p class="mt-1 text-xs text-slate-500">按创建时间和录入人统计，包含所有状态，排除已删除单据</p> -->
+        <el-alert v-if="chartError" :title="chartError" type="error" :closable="false" class="mt-4" />
+        <el-skeleton v-else-if="chartLoading" :rows="5" animated />
+        <el-empty v-else-if="!dashboard?.dailyEntries?.length" description="当月暂无录入数据" />
+        <VChart v-else :option="dailyOption" autoresize style="height: 360px" />
+      </el-card>
+      <el-card shadow="never" class="!rounded-xl">
+        <h2 class="font-semibold">客户当月送货金额（{{ dashboard?.month || '当月' }}）</h2>
+        <!-- <p class="mt-1 text-xs text-slate-500">按送货日期和客户统计单据合计，包含所有状态，排除已删除单据</p> -->
+        <el-alert v-if="chartError" :title="chartError" type="error" :closable="false" class="mt-4" />
+        <el-skeleton v-else-if="chartLoading" :rows="5" animated />
+        <el-empty v-else-if="!dashboard?.customerAmounts?.length" description="当月暂无送货金额数据" />
+        <VChart v-else :option="customerOption" autoresize :style="{ height: `${Math.max(360, dashboard.customerAmounts.length * 32 + 80)}px` }" />
+      </el-card>
+    </section>
   </main>
 </template>
 
 <script setup>
-import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import 'echarts'
+import VChart from 'vue-echarts'
 import { useRouter } from 'vue-router'
 import { useRouterStore } from '@/pinia/modules/router'
 import { CircleCheck, Clock, Document, Calendar } from '@element-plus/icons-vue'
 import { getRecentMenuVisits } from '@/api/menu'
-import { listDeliveryNotes } from '@/plugin/warehouse/api/delivery-dashboard'
+import { getDeliveryDashboard, listDeliveryNotes } from '@/plugin/warehouse/api/delivery-dashboard'
 import { defaultMenuEntries, sortRecentVisits } from './recentVisits'
 import { emitter } from '@/utils/bus'
 
@@ -61,6 +81,47 @@ const loading = ref(false)
 const error = ref('')
 const recentVisits = ref([])
 const recentVisitError = ref('')
+const dashboard = ref(null)
+const chartLoading = ref(false)
+const chartError = ref('')
+const dailyOption = computed(() => {
+  const [year, month] = dashboard.value.month.split('-').map(Number)
+  const days = Array.from({ length: new Date(Date.UTC(year, month, 0)).getUTCDate() }, (_, i) => `${dashboard.value.month}-${String(i + 1).padStart(2, '0')}`)
+  const users = new Map()
+  for (const entry of dashboard.value.dailyEntries) {
+    if (!users.has(entry.userId)) users.set(entry.userId, { name: entry.userName || '未知用户', values: new Map() })
+    users.get(entry.userId).values.set(entry.date, entry.count)
+  }
+  return {
+    tooltip: { trigger: 'axis' }, legend: { type: 'scroll', bottom: 0 },
+    grid: { left: 48, right: 20, top: 25, bottom: 70 },
+    xAxis: { type: 'category', data: days }, yAxis: { type: 'value', minInterval: 1, name: '单' },
+    series: [...users.values()].map(user => ({ name: user.name, type: 'line', data: days.map(day => user.values.get(day) || 0) }))
+  }
+})
+const customerOption = computed(() => {
+  const rows = dashboard.value.customerAmounts
+  return {
+    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+    grid: { left: 150, right: 32, top: 20, bottom: 35 },
+    xAxis: { type: 'value', name: '元' },
+    yAxis: { type: 'category', inverse: true, data: rows.map(row => row.customerName || '未知客户'), axisLabel: { width: 130, overflow: 'truncate' } },
+    series: [{ type: 'bar', data: rows.map(row => Number(row.amount)) }]
+  }
+})
+
+async function loadDashboard() {
+  chartLoading.value = true
+  chartError.value = ''
+  try {
+    dashboard.value = await getDeliveryDashboard()
+  } catch (e) {
+    dashboard.value = null
+    chartError.value = e.message || '图表统计加载失败'
+  } finally {
+    chartLoading.value = false
+  }
+}
 
 
 async function loadRecentVisits() {
@@ -136,6 +197,7 @@ function refreshRecentVisits() {
 onMounted(() => {
   emitter.on('recent-visits-updated', refreshRecentVisits)
   loadStats()
+  loadDashboard()
   loadRecentVisits()
 })
 onBeforeUnmount(() => emitter.off('recent-visits-updated', refreshRecentVisits))

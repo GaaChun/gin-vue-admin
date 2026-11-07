@@ -40,7 +40,7 @@
                 :name="route.meta.transitionType || config.transition_type"
               >
                 <keep-alive :key="cacheOwner" :include="cachedPageNames">
-                  <component :is="routePage(Component, route)" :key="routeTabKey(route)" />
+                  <component :is="routePage(Component, route)?.page" :key="routePage(Component, route)?.key" />
                 </keep-alive>
               </transition>
             </div>
@@ -59,13 +59,14 @@
   import GvaTabs from './tabs/index.vue'
   import BottomInfo from '@/components/bottomInfo/bottomInfo.vue'
   import { emitter } from '@/utils/bus.js'
-  import { cloneVNode, computed, defineComponent, markRaw, onUnmounted, provide, shallowReadonly, ref, shallowRef, onMounted, nextTick, reactive, shallowReactive, watch, watchEffect } from 'vue'
-  import { useRouter, useRoute, routeLocationKey, routerViewLocationKey } from 'vue-router'
+  import { computed, onUnmounted, ref, onMounted, nextTick, reactive, watch, watchEffect } from 'vue'
+  import { useRouter, useRoute } from 'vue-router'
   import { useRouterStore } from '@/pinia/modules/router'
   import { useUserStore } from '@/pinia/modules/user'
   import { useAppStore } from '@/pinia'
   import { storeToRefs } from 'pinia'
-  import { accountIdentity, routeTabKey, snapshotRoute } from '@/utils/route-state'
+  import { accountIdentity, routeTabKey } from '@/utils/route-state'
+  import { createRoutePages, installRoutePageMigration } from './route-pages'
   import '@/style/transition.scss'
   const appStore = useAppStore()
   const { config, isDark, device } = storeToRefs(appStore)
@@ -97,27 +98,11 @@
 
   const userStore = useUserStore()
   const cacheOwner = computed(() => `${accountIdentity(userStore.userInfo)}:${Boolean(userStore.token)}`)
-  const pages = shallowReactive(new Map())
-  let pageSequence = 0
+  const routePages = createRoutePages()
+  const pages = routePages.pages
   const cachedPageNames = computed(() => [...pages.values()].map(page => page.name))
-  function routePage(component, pageRoute) {
-    if (!component) return
-    const key = routeTabKey(pageRoute)
-    if (!pages.has(key)) {
-      const ownRoute = snapshotRoute(pageRoute)
-      const name = `RouteTab${++pageSequence}`
-      const page = markRaw(defineComponent({
-        name,
-        setup() {
-          provide(routeLocationKey, shallowReadonly(ownRoute))
-          provide(routerViewLocationKey, shallowRef(ownRoute))
-          return () => cloneVNode(component)
-        }
-      }))
-      pages.set(key, { name, page })
-    }
-    return pages.get(key).page
-  }
+  const routePage = routePages.get
+  const removeMigrationHook = installRoutePageMigration(router, routePages)
   watch(() => routerStore.cachedTabs, tabs => {
     const retained = new Set(tabs.map(routeTabKey))
     retained.add(routeTabKey(route))
@@ -130,6 +115,7 @@
   emitter.on('tabsClosed', evictClosedTabs)
   onUnmounted(() => {
     emitter.off('reload', reload)
+    removeMigrationHook()
     emitter.off('tabsClosed', evictClosedTabs)
     if (reloadTimer) window.clearTimeout(reloadTimer)
   })

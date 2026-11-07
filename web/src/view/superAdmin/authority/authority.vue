@@ -11,6 +11,8 @@
         :data="tableData"
         :tree-props="{ children: 'children', hasChildren: 'hasChildren' }"
         row-key="authorityId"
+        :row-class-name="rowClassName"
+        @row-click="toggleRow"
         style="width: 100%"
       >
         <el-table-column label="角色ID" min-width="180" prop="authorityId" />
@@ -204,6 +206,7 @@
 </template>
 
 <script setup>
+  import { useToggleTableRow } from '@/utils/use-toggle-table-row'
   import {
     getAuthorityList,
     deleteAuthority,
@@ -228,6 +231,7 @@
   defineOptions({
     name: 'Authority'
   })
+  const { rowClassName, toggleRow } = useToggleTableRow()
 
   const mustUint = (rule, value, callback) => {
     if (!/^[0-9]*[1-9][0-9]*$/.test(value)) {

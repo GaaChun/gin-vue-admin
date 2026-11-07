@@ -26,9 +26,12 @@ export const useUserStore = defineStore('user', () => {
 
   const setUserInfo = (val) => {
     userInfo.value = val
+    appStore.config.eyeCare = val.originSetting?.eyeCare === true
+    const eyeCareStrength = val.originSetting?.eyeCareStrength
+    appStore.config.eyeCareStrength = Number.isFinite(eyeCareStrength) ? Math.min(100, Math.max(0, eyeCareStrength)) : 30
     if (val.originSetting) {
       Object.keys(appStore.config).forEach((key) => {
-        if (val.originSetting[key] !== undefined) {
+        if (key !== 'eyeCare' && key !== 'eyeCareStrength' && val.originSetting[key] !== undefined) {
           appStore.config[key] = val.originSetting[key]
         }
       })

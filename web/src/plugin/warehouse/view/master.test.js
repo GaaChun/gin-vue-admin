@@ -166,3 +166,23 @@ it('refreshes cached material editor candidates without resetting unsaved fields
   expect(state.brands).toEqual([])
   expect(state.form.name).toBe('尚未保存的物料')
 })
+
+it('toggles list row highlighting while preserving row actions', async () => {
+  mocks.route.query = {}
+  render()
+  await flushPromises()
+  wrapper.vm.$.setupState.rows = [{ id: 1, code: 'KH1', name: '客户甲' }, { id: 2, code: 'KH2', name: '客户乙' }]
+  await flushPromises()
+  const rows = wrapper.findAll('.master-table .el-table__body-wrapper tbody tr')
+  expect(rows).toHaveLength(2)
+  await rows[0].find('td').trigger('click')
+  expect(rows[0].classes()).toContain('current-row')
+  await rows[1].find('td').trigger('click')
+  expect(rows[0].classes()).not.toContain('current-row')
+  expect(rows[1].classes()).toContain('current-row')
+  await rows[1].find('td').trigger('click')
+  expect(rows[1].classes()).not.toContain('current-row')
+  await rows[0].find('button').trigger('click')
+  expect(rows[0].classes()).not.toContain('current-row')
+  expect(mocks.push).toHaveBeenCalled()
+})
