@@ -94,7 +94,7 @@
               <el-option v-for="brand in filteredBrands" :key="idOf(brand)" :value="idOf(brand)" :label="brand.name"><div class="delivery-option-main"><span>{{ brand.name }}</span><small>{{ brand.code }}</small></div></el-option>
             </el-select>
           </el-form-item>
-          <el-form-item label="部门"><el-autocomplete v-model="form.department" :fetch-suggestions="suggestDepartments" :trigger-on-focus="true" highlight-first-item maxlength="100" placeholder="请输入部门" /></el-form-item>
+          <el-form-item label="部门"><el-autocomplete v-model="form.department" :fetch-suggestions="suggestDepartments" :trigger-on-focus="true" highlight-first-item maxlength="100" placeholder="请输入部门" @focus="departmentFocus = true" @input="departmentFocus = false" /></el-form-item>
           <el-form-item label="送货日期" required><div @keydown.capture="adjustDeliveryDate"><el-date-picker v-model="form.deliveredAt" type="date" value-format="YYYY-MM-DD" placeholder="选择送货日期" /></div></el-form-item>
           <el-form-item v-if="idOf(note)" label="创建人"><el-input :model-value="note.createdByNameSnapshot || '—'" readonly /></el-form-item>
           <el-form-item v-if="idOf(note)" label="创建时间"><el-input :model-value="displayTime(note.createdAt ?? note.CreatedAt)" readonly /></el-form-item>
@@ -459,9 +459,12 @@ async function loadDepartments() {
     showError(error)
   }
 }
+let departmentFocus = false
 function suggestDepartments(queryString, callback) {
+  const keyword = departmentFocus ? '' : queryString
+  departmentFocus = false
   callback(departments.value
-    .filter(department => matchesMasterKeyword(department, queryString, ['name']))
+    .filter(department => matchesMasterKeyword(department, keyword, ['name']))
     .map(department => ({ value: department.name })))
 }
 function suggestQuickMaterials(queryString, callback) {
