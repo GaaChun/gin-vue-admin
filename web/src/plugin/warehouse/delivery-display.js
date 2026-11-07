@@ -32,7 +32,7 @@ export const DETAIL_FIELDS = [
   { key: 'amount', label: '金额', width: 140, required: false },
   { key: 'remark', label: '明细备注', width: 200, required: true }
 ]
-const presets = ['system', 'thisMonth', 'last7', 'last30', 'today', 'yesterday', 'thisYear']
+const presets = ['system', 'thisMonth', 'lastMonth', 'last7', 'last30', 'today', 'yesterday', 'thisYear']
 const keys = (fields) => fields.map((field) => field.key)
 function cleanKeys(value, fields, fallback) {
   return Array.isArray(value) ? [...new Set(value.filter((key) => fields.some((field) => field.key === key)))] : [...fallback]
@@ -77,6 +77,7 @@ export function getDefaultDateRange(preset, now = new Date()) {
   const end = new Date(Date.UTC(year, month - 1, day))
   const start = new Date(end)
   if (preset === 'thisMonth') start.setUTCDate(1)
+  if (preset === 'lastMonth') { start.setUTCFullYear(year, month - 2, 1); end.setUTCFullYear(year, month - 1, 0) }
   if (preset === 'thisYear') start.setUTCMonth(0, 1)
   if (preset === 'last7') start.setUTCDate(day - 6)
   if (preset === 'last30') start.setUTCDate(day - 29)

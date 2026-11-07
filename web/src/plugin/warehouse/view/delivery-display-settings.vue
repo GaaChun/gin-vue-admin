@@ -64,7 +64,7 @@ const columnLists = reactive({ list: [], detail: [] })
 const spareLists = reactive({ list: [], detail: [] })
 let accountGeneration = 0
 const datePresets = [
-  { key: 'system', label: '系统默认' }, { key: 'thisMonth', label: '本月' }, { key: 'last7', label: '近7天' },
+  { key: 'system', label: '系统默认' }, { key: 'thisMonth', label: '本月' }, { key: 'lastMonth', label: '上个月' }, { key: 'last7', label: '近7天' },
   { key: 'last30', label: '近30天' }, { key: 'today', label: '今天' }, { key: 'yesterday', label: '昨天' }, { key: 'thisYear', label: '本年' }
 ]
 const filterGroups = [{ key: 'basic', label: '默认筛选' }, { key: 'more', label: '更多筛选' }, { key: 'unused', label: '未使用字段' }]

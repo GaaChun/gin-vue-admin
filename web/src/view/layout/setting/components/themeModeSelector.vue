@@ -53,6 +53,11 @@ const themeModes = [
     icon: Sunny
   },
   {
+    value: 'warm',
+    label: '暖色',
+    icon: Sunny
+  },
+  {
     value: 'dark',
     label: '深色',
     icon: Moon

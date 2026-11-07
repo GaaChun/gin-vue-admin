@@ -46,6 +46,12 @@ it('handles leap days, month/year starts and unconfigured defaults', () => {
   expect(getDefaultDateRange('unknown', now)).toEqual([])
 })
 
+it('uses the complete previous Shanghai calendar month across leap years and year boundaries', () => {
+  expect(getDefaultDateRange('lastMonth', new Date('2024-03-31T04:00:00Z'))).toEqual(['2024-02-01', '2024-02-29'])
+  expect(getDefaultDateRange('lastMonth', new Date('2025-12-31T16:00:00Z'))).toEqual(['2025-12-01', '2025-12-31'])
+  expect(normalizeDisplaySettings({ dateDefault: 'lastMonth', reconciliation: { dateDefault: 'lastMonth' } })).toMatchObject({ dateDefault: 'lastMonth', reconciliation: { dateDefault: 'lastMonth' } })
+})
+
 it('makes modification user and time available to document display settings', () => {
   expect(LIST_FIELDS).toEqual(expect.arrayContaining([
     expect.objectContaining({ key: 'updatedByName', label: '修改人' }),

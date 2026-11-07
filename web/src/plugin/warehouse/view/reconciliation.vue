@@ -34,9 +34,9 @@
     </aside>
     <main class="report-main">
       <section class="gva-search-box report-search">
+        <!--
         <div class="report-heading">
           <div class="report-title">
-            <el-button v-if="collapsed" text circle aria-label="展开报表方案操作面板" title="展开报表方案操作面板" :icon="Expand" @click="collapsed = false" />
             <div>
               <h2>对账表</h2>
             </div>
@@ -45,8 +45,11 @@
             <el-tag v-if="selectedScheme" effect="plain">{{ selectedScheme.name }}</el-tag>
           </div>
         </div>
-        <el-form label-position="top" @submit.prevent="search">
-          <div class="report-filters">
+        -->
+        <el-form label-position="left" @submit.prevent="search">
+          <div class="report-filter-layout">
+            <el-button v-if="collapsed" text circle aria-label="展开报表方案操作面板" title="展开报表方案操作面板" :icon="Expand" class="report-panel-expand" @click="collapsed = false" />
+            <div class="report-filters">
             <template v-for="group in reportFilterGroups" :key="group.key">
               <el-form-item v-for="field in group.fields" v-show="group.key === 'basic' || moreReportFiltersOpen" :key="field.key" :label="field.label">
                 <el-select v-if="field.key === 'schemeId'" :model-value="selectedScheme ? idOf(selectedScheme) : ''" clearable filterable :loading="schemesLoading" placeholder="默认列（未命名方案）" @change="selectScheme">
@@ -71,13 +74,19 @@
               </el-form-item>
             </template>
           </div>
+          </div>
           <div class="filter-actions">
             <div>
               <el-button v-if="displaySettings.reconciliation.filters.more.length" link @click="moreReportFiltersOpen = !moreReportFiltersOpen">{{ moreReportFiltersOpen ? '收起更多条件' : '更多条件' }}</el-button>
               <el-button link @click="router.push({ name: 'warehouseDeliveryDisplaySettings' })">查询条件设置</el-button>
               <el-button @click="reset">重置</el-button>
               <el-button type="primary" :loading="loading" :disabled="!available.length || !columns.length" @click="search">查询</el-button>
+
+              <el-button :disabled="!lastQuery || loading" :loading="exporting" @click="downloadExcel">导出全部</el-button>
+            <el-button @click="openCustomerStatement">导出客户对账表</el-button>
+            <el-button :disabled="!lastQuery || loading" :loading="printing" @click="printAll">打印全部</el-button>
             </div>
+            <el-tag v-if="selectedScheme" effect="plain">{{ selectedScheme.name }}</el-tag>
           </div>
         </el-form>
       </section>
@@ -88,16 +97,14 @@
         <div class="results-heading">
           <div>
             <h3>{{ selectedScheme?.name ? `送货对账表 · ${selectedScheme.name}` : '送货对账表' }}</h3>
-            <p v-if="lastQuery">{{ resultFilterDescription }}</p>
-            <p v-else>设置筛选条件和显示列后查询</p>
+            <!-- <p v-if="lastQuery">{{ resultFilterDescription }}</p> -->
+            <!-- <p v-else>设置筛选条件和显示列后查询</p> -->
           </div>
           <div class="result-actions">
-            <div class="results-meta"><strong>{{ projection.total.toLocaleString() }}</strong><span>条记录</span></div>
-            <el-button :disabled="!lastQuery || loading" :loading="exporting" @click="downloadExcel">导出全部</el-button>
-            <el-button @click="openCustomerStatement">导出客户对账表</el-button>
-            <el-button :disabled="!lastQuery || loading" :loading="printing" @click="printAll">打印全部</el-button>
-            <el-button text circle :icon="fullscreen ? Close : FullScreen" :aria-label="fullscreen ? '退出结果全屏' : '结果全屏'" :title="fullscreen ? '退出结果全屏（Esc）' : '结果全屏'" @click="toggleFullscreen" />
-          </div>
+            <!-- <div class="results-meta"><strong>{{ projection.total.toLocaleString() }}</strong><span>条记录</span></div> -->
+              <el-button text circle :icon="fullscreen ? Close : FullScreen" :aria-label="fullscreen ? '退出结果全屏' : '结果全屏'" :title="fullscreen ? '退出结果全屏（Esc）' : '结果全屏'" @click="toggleFullscreen" />
+          
+            </div>
         </div>
         <el-table
           ref="resultTable"
@@ -748,12 +755,14 @@ onBeforeUnmount(() => {
 .scheme-editor { border-top: 1px solid var(--el-border-color-lighter); margin-top: 12px; padding-top: 14px; }
 .scheme-scope { float: right; margin-left: 12px; color: var(--el-text-color-secondary); }
 .report-hint { margin: 8px 0; color: var(--el-text-color-secondary); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
-.report-search { margin-bottom: 16px; }
-.report-heading { margin-bottom: 16px; }
+.report-search { margin-bottom: 0px; }
+.report-heading { margin-bottom: 5px; }
 .report-title, .heading-actions { display: flex; align-items: center; gap: 12px; }
 .report-title h2, .results-heading h3 { margin: 0; font-size: 18px; }
 .heading-actions { flex-wrap: wrap; justify-content: flex-end; }
-.report-filters { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); column-gap: 12px; }
+.report-filter-layout { display: flex; align-items: flex-start; gap: 8px; }
+.report-panel-expand { flex-shrink: 0; margin-top: 22px; }
+.report-filters { display: grid; flex: 1; min-width: 0; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 12px; }
 .report-filters :deep(.el-form-item) { margin-bottom: 12px; min-width: 0; }
 .report-filters :deep(.el-date-editor), .report-filters :deep(.el-select), .report-filters :deep(.el-input) { width: 100%; }
 .report-filters :deep(.el-range-input) { min-width: 0; }
@@ -761,9 +770,9 @@ onBeforeUnmount(() => {
 .filter-actions > div { display: flex; gap: 8px; }
 .filter-note { color: var(--el-text-color-secondary); font-size: 12px; }
 .report-alert { margin-bottom: 12px; }
-.report-results { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
-.report-results-fullscreen { position: fixed; z-index: 100; box-sizing: border-box; margin: 0; padding: 16px; background: var(--el-bg-color); overflow: hidden; }
-.report-table { flex: 1; min-height: 150px; }
+.report-results { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: min-content; }
+.report-results-fullscreen { position: fixed; z-index: 100; box-sizing: border-box; margin: 0; padding: 16px; min-height: 0; background: var(--el-bg-color); overflow: hidden; }
+.report-table { flex: 1; min-height: 430px; contain: size; }
 .report-search, .results-heading, .results-footer, .result-alert { flex-shrink: 0; }
 .report-results > .report-hint { max-height: 60px; overflow: auto; flex-shrink: 0; }
 .result-actions { display: flex; align-items: center; gap: 12px; }

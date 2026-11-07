@@ -35,6 +35,7 @@ export const useAppStore = defineStore('app', () => {
   const preferredDark = usePreferredDark()
 
   const toggleTheme = (darkMode) => {
+    if (config.darkMode === 'warm') config.darkMode = darkMode ? 'dark' : 'light'
     isDark.value = darkMode
   }
 
@@ -71,6 +72,7 @@ export const useAppStore = defineStore('app', () => {
 
   // 监听系统主题变化
   watchEffect(() => {
+    document.documentElement.classList.toggle('warm', config.darkMode === 'warm')
     if (config.darkMode === 'auto') {
       isDark.value = preferredDark.value
       return

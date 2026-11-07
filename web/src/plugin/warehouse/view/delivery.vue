@@ -1,6 +1,6 @@
 <template>
-  <div class="delivery-page py-2">
-    <div v-show="!detailRoute">
+  <div class="delivery-page py-2" :class="{ 'delivery-list-page': !detailRoute }">
+    <div v-show="!detailRoute" class="delivery-list-filters">
       <el-form inline class="delivery-filters" @submit.prevent="search">
         <template v-for="group in filterGroups" :key="group.key">
           <div v-show="group.key === 'basic' || moreFiltersOpen" :data-filter-group="group.key">
@@ -23,7 +23,7 @@
         </el-form-item>
       </el-form>
     </div>
-    <div v-show="!detailRoute" class="gva-table-box">
+    <div v-show="!detailRoute" class="gva-table-box delivery-list-panel">
       <div class="gva-btn-list">
         <el-button type="primary" :disabled="!optionsReady || editorLoading" @click="openNew">新建送货单</el-button>
         <el-button :loading="listLoading" @click="loadList">刷新</el-button>
@@ -41,14 +41,14 @@
         <el-button data-action="delete-selected" type="danger" :disabled="!selectedDrafts.length || actionLoading" :loading="batchLoading === 'delete'" @click="batchTransition('delete')">删除</el-button>
         <el-button @click="router.push({ name: 'warehouseDeliveryDisplaySettings' })">单据展示设置</el-button>
       </div>
-      <p class="editor-hint">仅支持非空 .xlsx 文件，最大 20MiB。导入按单号替换未审核单据的全部明细，任一行失败整份文件回滚；筛选导出包含当前筛选全部单据，所选导出每张单据单独生成一个工作表。</p>
+      <!-- <p class="editor-hint">仅支持非空 .xlsx 文件，最大 20MiB。导入按单号替换未审核单据的全部明细，任一行失败整份文件回滚；筛选导出包含当前筛选全部单据，所选导出每张单据单独生成一个工作表。</p> -->
       <el-alert v-if="listError" :title="listError" type="error" show-icon :closable="false" />
-      <el-table :key="`${displaySettings.list.columns.join(',')}:${displaySettings.list.showActions}`" ref="listTable" v-loading="listLoading" :data="notes" :row-key="idOf" :row-class-name="rowClassName" border size="small" :default-sort="sortBy ? { prop: sortBy, order: sortOrder === 'asc' ? 'ascending' : 'descending' } : undefined" @sort-change="changeSort" @header-dragend="onHeaderDragEnd" @selection-change="selectionChanged" @row-click="toggleListRow" @row-dblclick="openExisting($event)">
+      <el-table :key="`${displaySettings.list.columns.join(',')}:${displaySettings.list.showActions}`" ref="listTable" v-loading="listLoading" :data="notes" :row-key="idOf" :row-class-name="rowClassName" class="delivery-list-table" height="100%" border size="small" :default-sort="sortBy ? { prop: sortBy, order: sortOrder === 'asc' ? 'ascending' : 'descending' } : undefined" @sort-change="changeSort" @header-dragend="onHeaderDragEnd" @selection-change="selectionChanged" @row-click="toggleListRow" @row-dblclick="openExisting($event)">
         <el-table-column type="selection" column-key="__selection" :width="columnWidths.__selection || 48" :selectable="selectableNote" />
         <el-table-column type="index" column-key="__index" label="序号" :width="columnWidths.__index || 65" align="center" :index="pageIndex" />
-        <el-table-column v-for="column in orderedDisplayColumns" :key="column.key" :prop="column.key" :label="column.label" :width="displaySettings.list.widths[column.key] || column.width" min-width="80" :align="column.key === 'totalAmount' ? 'center' : 'left'" sortable="custom">
+        <el-table-column v-for="column in orderedDisplayColumns" :key="column.key" :prop="column.key" :label="column.label" :width="displaySettings.list.widths[column.key] || column.width" min-width="80" :align="['totalAmount', 'status', 'department', 'brandName', 'deliveredAt'].includes(column.key) ? 'center' : 'left'" sortable="custom">
           <template #default="{ row }">
-            <el-tag v-if="column.key === 'status'" effect="dark" size="large" :type="statusType(row.status)">{{ statusLabel(row.status) }}</el-tag>
+            <el-tag v-if="column.key === 'status'" class="delivery-status" effect="dark" size="large" :type="statusType(row.status)">{{ statusLabel(row.status) }}</el-tag>
             <span v-else-if="column.key === 'deliveredAt'">{{ displayDate(row.deliveredAt) }}</span>
             <span v-else-if="column.key === 'createdAt'">{{ displayTime(row.CreatedAt ?? row.createdAt) }}</span>
             <span v-else-if="column.key === 'updatedAt'">{{ displayTime(row.updatedAt ?? row.UpdatedAt) }}</span>
@@ -57,7 +57,7 @@
             <span v-else>{{ row[column.key] }}</span>
           </template>
         </el-table-column>
-        <el-table-column v-if="displaySettings.list.showActions" column-key="__actions" label="操作" fixed="right" align="right" :width="columnWidths.__actions || 210"><template #default="{ row }">
+        <el-table-column v-if="displaySettings.list.showActions" column-key="__actions" label="操作" fixed="right" align="right" :width="columnWidths.__actions || 150"><template #default="{ row }">
           <div class="delivery-row-actions">
             <el-button link size="small" type="primary" :disabled="editorLoading || actionLoading" @click="openExisting(row)">{{ row.status !== 'draft' ? '查看' : '编辑' }}</el-button>
             <el-button v-if="row.status === 'draft'" link size="small" type="success" :disabled="actionLoading" @click="transition(row, 'review')">审核</el-button>
@@ -76,7 +76,7 @@
       <header class="delivery-detail-heading">
         <h2>{{ idOf(note) ? '送货单详情' : '新建送货单' }}</h2>
         <div class="delivery-detail-heading-actions">
-          <el-tag v-if="idOf(note)" effect="dark" size="large" :type="statusType(note.status)">{{ statusLabel(note.status) }}</el-tag>
+          <el-tag v-if="idOf(note)" class="delivery-status" effect="dark" size="large" :type="statusType(note.status)">{{ statusLabel(note.status) }}</el-tag>
           <el-tag v-else type="info">未保存</el-tag>
           <el-button data-action="delivery-export-current" :loading="fileBusy" :disabled="fileBusy || !idOf(note) || dirty || saving" title="只导出已保存内容；有未保存修改时请先保存" @click="exportCurrentDelivery">导出当前单据</el-button>
         </div>
@@ -1550,6 +1550,12 @@ watch(() => [route.query.whDelivery, route.query.whId, route.query.whNew], resto
 </script>
 
 <style scoped>
+.delivery-list-page { display: flex; flex-direction: column; height: calc(100vh - 100px); min-height: 320px; box-sizing: border-box; }
+.delivery-list-filters { flex: 0 0 auto; }
+.delivery-list-panel { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.delivery-list-panel > .gva-btn-list, .delivery-list-panel > .gva-pagination { flex: 0 0 auto; }
+.delivery-list-table { flex: 1; min-height: 0; }
+.delivery-status { font-size: 16px; }
 .delivery-page :deep(.el-table) { font-size: 14px; }
 .delivery-filters :deep(.delivery-date-range) { width: 270px; }
 .delivery-page :deep(.el-table .el-checkbox__inner) { width: 16px; height: 16px; }

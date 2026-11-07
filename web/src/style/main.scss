@@ -24,6 +24,27 @@
   }
 }
 
+html.warm {
+  --el-bg-color: #fff9ed;
+  --el-bg-color-page: #f7efdf;
+  --el-bg-color-overlay: #fffaf0;
+  --el-fill-color-blank: #fff9ed;
+  --el-fill-color-light: #f8efdE;
+  --el-fill-color-lighter: #fbf4e7;
+}
+
+html.warm body,
+html.warm .bg-gray-50 {
+  background-color: #f7efdf;
+}
+
+html.warm .bg-white,
+html.warm .gva-table-box,
+html.warm .gva-search-box,
+html.warm .gva-form-box {
+  background-color: #fff9ed;
+}
+
 .gva-table-box {
   @apply p-4 bg-white text-slate-700 dark:text-slate-400 dark:bg-slate-900 rounded my-2;
   .el-table {

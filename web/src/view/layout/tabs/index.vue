@@ -400,6 +400,7 @@
     ::v-deep(.el-tabs__item) {
       box-sizing: border-box;
       border: 1px solid var(--el-border-color-darker);
+      background-color: var(--el-bg-color);
       border-radius: 2px;
       margin-right: 5px;
       margin-left: 2px;

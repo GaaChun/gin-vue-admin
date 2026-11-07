@@ -73,6 +73,16 @@ it('toggles the actual selected delivery when a list row is clicked', async () =
   expect(wrapper.vm.$.setupState.selectedNotes).toEqual([])
 })
 
+it('centers the requested delivery list columns while leaving the document number left aligned', async () => {
+  setup({ list: { columns: ['status', 'department', 'brandName', 'deliveredAt', 'number'] } })
+  await flushPromises()
+  const cells = wrapper.findAll('.delivery-page .el-table__header-wrapper th')
+  for (const label of ['状态', '部门', '客户', '送货日期']) {
+    expect(cells.find(cell => cell.text().includes(label)).classes()).toContain('is-center')
+  }
+  expect(cells.find(cell => cell.text().includes('单号')).classes()).not.toContain('is-center')
+})
+
 it('applies saved column order and filter placement, including changes made while the list is cached', async () => {
   setup({ filters: { basic: ['dates', 'department'], more: ['number'] }, list: { columns: ['totalAmount', 'number'], widths: {} } })
   await flushPromises()
