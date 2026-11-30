@@ -17,6 +17,7 @@ func TestPersistedDeliveryDetailRemarksRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	input := deliveryInput(reservation.Token, "2", "3")
+	input.Remark = "  单头备注  "
 	input.Details[0].Remark = "  首行备注  "
 	input.Details = append(input.Details, req.DeliveryDetailInput{MaterialID: 1, MaterialUnitID: 1, Quantity: "1", UnitPrice: "4"})
 	created, err := s.Create(ctx, 4, "编辑人", input)
@@ -27,12 +28,16 @@ func TestPersistedDeliveryDetailRemarksRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if stored.Note.Remark != input.Remark || created.Note.Remark != input.Remark {
+		t.Fatalf("created header remark=%q stored=%q", created.Note.Remark, stored.Note.Remark)
+	}
 	if len(stored.Details) != 2 || stored.Details[0].Remark != "  首行备注  " || stored.Details[1].Remark != "" {
 		t.Fatalf("created remarks=%#v", stored.Details)
 	}
 	firstID, secondID := stored.Details[0].ID, stored.Details[1].ID
 	_, err = s.Update(ctx, 4, "编辑人", req.UpdateDeliveryInput{
 		VersionedID: req.VersionedID{ID: created.Note.ID}, BrandID: 1, DeliveredAt: created.Note.DeliveredAt,
+		Remark: "更新单头备注",
 		Details: []req.DeliveryDetailInput{
 			{ID: &secondID, MaterialID: 1, MaterialUnitID: 1, Quantity: "1", UnitPrice: "4", Remark: "更新备注"},
 			{ID: &firstID, MaterialID: 1, MaterialUnitID: 1, Quantity: "2", UnitPrice: "3", Remark: ""},
@@ -45,8 +50,43 @@ func TestPersistedDeliveryDetailRemarksRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if stored.Note.Remark != "更新单头备注" {
+		t.Fatalf("updated header remark=%q", stored.Note.Remark)
+	}
 	if len(stored.Details) != 2 || stored.Details[0].ID != secondID || stored.Details[0].Remark != "更新备注" || stored.Details[1].ID != firstID || stored.Details[1].Remark != "" || stored.Note.TotalAmount.String() != "10" {
 		t.Fatalf("updated remarks/order=%#v", stored)
+	}
+	_, err = s.Update(ctx, 4, "编辑人", req.UpdateDeliveryInput{
+		VersionedID: req.VersionedID{ID: created.Note.ID}, BrandID: 1, DeliveredAt: created.Note.DeliveredAt,
+		Details: []req.DeliveryDetailInput{{ID: &secondID, MaterialID: 1, MaterialUnitID: 1, Quantity: "1", UnitPrice: "4"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, err = s.Detail(ctx, created.Note.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.Note.Remark != "" {
+		t.Fatalf("cleared header remark=%q", stored.Note.Remark)
+	}
+}
+
+func TestDeliveryHeaderRemarkMigrationPreservesExistingNotes(t *testing.T) {
+	db, s := persistedDeliveryFixture(t)
+	created := createPersistedDelivery(t, s, false, "1", "1")
+	if err := db.Migrator().DropColumn(&sqliteDeliveryNote{}, "remark"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AutoMigrate(&sqliteDeliveryNote{}); err != nil {
+		t.Fatal(err)
+	}
+	stored, err := s.Detail(context.Background(), created.Note.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.Note.Remark != "" || stored.Note.Number != created.Note.Number {
+		t.Fatalf("migrated note=%#v", stored.Note)
 	}
 }
 

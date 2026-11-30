@@ -501,7 +501,8 @@ it('copies reviewed delivery data into a new draft without copying identities', 
   expect(wrapper.find('.delivery-detail-footer').text()).toContain('复制单据')
   await state.copyDocument()
 
-  const draft = JSON.parse(sessionStorage.getItem('warehouse.delivery.1.draft.new'))
+  const copiedQuery = mocks.push.mock.lastCall[0].query
+  const draft = JSON.parse(sessionStorage.getItem(`warehouse.delivery.1.draft.new.${copiedQuery.whCopy}`))
   expect(draft.form).toMatchObject({ brandId: 3, department: '仓库' })
   expect(draft.reservation).toEqual({})
   expect(draft.rows).toHaveLength(1)
@@ -514,7 +515,8 @@ it('copies reviewed delivery data into a new draft without copying identities', 
   expect(draft.rows[0].amountEdited).toBe(false)
   expect(state.rows[0].quantity).toBe('2.5')
   expect(state.note.id).toBe(22)
-  expect(mocks.push).toHaveBeenCalledWith({ name: 'warehouseDelivery', query: { whDelivery: '1', whNew: '1' } })
+  expect(copiedQuery).toEqual({ whDelivery: '1', whNew: '1', whCopy: expect.any(String) })
+  mocks.routeQuery.whCopy = copiedQuery.whCopy
   await state.initializeNew()
   expect(state.note.id).toBeUndefined()
   expect(state.form).toMatchObject({ brandId: 3, department: '仓库', deliveredAt: '2026-02-03' })
@@ -552,6 +554,72 @@ async function mountEditableDelivery(status = 'draft') {
   await flushPromises()
   return wrapper.vm.$.setupState
 }
+
+it.each(['draft', 'reviewed', 'reReviewed'])('offers both copy modes in %s status and preserves full edited details', async status => {
+  const state = await mountEditableDelivery(status)
+  const buttons = wrapper.findAll('.delivery-detail-footer el-button')
+  const labels = buttons.map(button => button.text().trim())
+  const index = labels.indexOf('复制单据')
+  expect(labels.slice(index, index + 3)).toEqual(['复制单据', '完整复制', '保留单头复制'])
+  state.form.department = '未保存部门'
+  Object.assign(state.rows[0], { quantity: '4.5', unitPrice: '0.3333', amount: '8.88', amountEdited: true, remark: '未保存备注' })
+  await buttons[index + 1].trigger('click')
+  await flushPromises()
+  const query = mocks.push.mock.lastCall[0].query
+  const draft = JSON.parse(sessionStorage.getItem(`warehouse.delivery.1.draft.new.${query.whCopy}`))
+  expect(draft.form.department).toBe('未保存部门')
+  expect(draft.reservation).toEqual({})
+  expect(draft.rows[0]).toMatchObject({ materialId: 7, materialUnitId: 8, quantity: '4.5', unitPrice: '0.3333', amount: '8.88', amountEdited: true, remark: '未保存备注' })
+  expect(draft.rows.every(row => row.id === undefined)).toBe(true)
+  expect(state.rows[0]).toMatchObject({ id: 1, quantity: '4.5', amount: '8.88' })
+  expect(JSON.parse(sessionStorage.getItem('warehouse.delivery.1.draft.10')).rows[0].id).toBe(1)
+  expect(ElMessageBox.confirm).toHaveBeenCalled()
+})
+
+it('copies only the header and leaves a blank detail row', async () => {
+  const state = await mountEditableDelivery()
+  state.form.department = '单头部门'
+  const button = wrapper.findAll('.delivery-detail-footer el-button').find(item => item.text().trim() === '保留单头复制')
+  await button.trigger('click')
+  await flushPromises()
+  const query = mocks.push.mock.lastCall[0].query
+  const draft = JSON.parse(sessionStorage.getItem(`warehouse.delivery.1.draft.new.${query.whCopy}`))
+  expect(draft.form).toMatchObject({ brandId: 2, department: '单头部门', deliveredAt: '2026-01-01' })
+  expect(draft.rows).toHaveLength(1)
+  expect(draft.rows[0].materialId).toBeUndefined()
+  expect(state.rows).toHaveLength(2)
+})
+
+it('cancels copying unsaved changes without creating a draft', async () => {
+  const state = await mountEditableDelivery()
+  state.form.department = '未保存'
+  vi.mocked(ElMessageBox.confirm).mockRejectedValueOnce('cancel')
+  await wrapper.findAll('.delivery-detail-footer el-button').find(item => item.text().trim() === '完整复制').trigger('click')
+  await flushPromises()
+  expect(mocks.push).not.toHaveBeenCalled()
+  expect(state.form.department).toBe('未保存')
+})
+
+it('reserves a fresh number and submits full copied values as a new delivery', async () => {
+  const state = await mountEditableDelivery()
+  Object.assign(state.rows[0], { quantity: '4', unitPrice: '2', amount: '9.99', amountEdited: true, remark: '复制备注' })
+  await state.copyDocument('full')
+  const query = mocks.push.mock.lastCall[0].query
+  mocks.routeQuery.whCopy = query.whCopy
+  const previousRequest = mocks.request.getMockImplementation()
+  mocks.request.mockImplementation(async args => {
+    if (args.url.endsWith('/reserveNumber')) return { number: 'SK-NEW', token: 'fresh-token' }
+    return previousRequest(args)
+  })
+  await state.initializeNew()
+  expect(state.reservation).toMatchObject({ number: 'SK-NEW', token: 'fresh-token' })
+  await state.save()
+  const create = mocks.request.mock.calls.map(([request]) => request).find(request => request.url.endsWith('/create'))
+  expect(create.data.reservationToken).toBe('fresh-token')
+  expect(create.data.details[0]).toMatchObject({ materialId: 7, materialUnitId: 8, quantity: '4', unitPrice: '2', amount: '9.99', remark: '复制备注' })
+  expect(create.data.details[0].id).toBeUndefined()
+  expect(sessionStorage.getItem(`warehouse.delivery.1.draft.new.${query.whCopy}`)).toBeNull()
+})
 
 it('saves edited content and reviews atomically through update', async () => {
   const state = await mountEditableDelivery()
@@ -1055,7 +1123,7 @@ it('does not restore a newly saved document or detail identities into the new-no
   expect(state.rows[0].materialId).toBeUndefined()
 })
 
-it('allows saving zero quantity, unit price and amount but still rejects negatives and invalid precision', async () => {
+it('allows saving zero and negative values but rejects invalid precision', async () => {
   const state = await mountEditableDelivery()
   state.rows.splice(1)
   const row = state.rows[0]
@@ -1068,7 +1136,7 @@ it('allows saving zero quantity, unit price and amount but still rejects negativ
   }))
   for (const field of ['quantity', 'unitPrice', 'amount']) {
     row[field] = '-1'
-    expect(state.validateDecimal(row, field)).toBe(false)
+    expect(state.validateDecimal(row, field)).toBe(true)
     row[field] = field === 'amount' ? '0.001' : '0.00001'
     expect(state.validateDecimal(row, field)).toBe(false)
     row[field] = '0'
@@ -1260,13 +1328,16 @@ it.each(['quantity', 'unitPrice', 'amount'])('filters forbidden characters and e
   state.inputNumber(row, field, '.5')
   state.commitNumber(row, field)
   expect(row[field]).toBe('0.5')
+  state.inputNumber(row, field, '-1.2')
+  expect(row[field]).toBe('-1.2')
 })
 
 it.each(['draft', 'reviewed', 'reReviewed'])('allows copying a %s document without changing the source', async status => {
   const state = await mountEditableDelivery(status)
   const original = JSON.stringify(state.rows)
   await state.copyDocument()
-  const draft = JSON.parse(sessionStorage.getItem('warehouse.delivery.1.draft.new'))
+  const copyId = mocks.push.mock.calls.at(-1)[0].query.whCopy
+  const draft = JSON.parse(sessionStorage.getItem(`warehouse.delivery.1.draft.new.${copyId}`))
   expect(draft.rows.map(row => row.quantity)).toEqual(['0', '0'])
   expect(JSON.stringify(state.rows)).toBe(original)
   expect(mocks.push).toHaveBeenCalledWith(expect.objectContaining({ query: expect.objectContaining({ whNew: '1' }) }))

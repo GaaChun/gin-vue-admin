@@ -65,6 +65,7 @@ func (s *DeliveryService) Create(ctx context.Context, actor uint, actorName stri
 			return err
 		}
 		note.Department = in.Department
+		note.Remark = in.Remark
 		if err := registerDeliveryDepartment(tx, actor, note.Department, s.now()); err != nil {
 			return err
 		}
@@ -121,6 +122,7 @@ func (s *DeliveryService) Update(ctx context.Context, actor uint, actorName stri
 			return err
 		}
 		note.Department = in.Department
+		note.Remark = in.Remark
 		if err := registerDeliveryDepartment(tx, actor, note.Department, s.now()); err != nil {
 			return err
 		}

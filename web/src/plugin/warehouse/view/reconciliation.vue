@@ -164,6 +164,12 @@
         <el-form-item label="月份区间" required>
           <el-date-picker v-model="statementForm.months" type="monthrange" value-format="YYYY-MM" start-placeholder="开始月份" end-placeholder="结束月份（含）" :clearable="false" style="width: 100%" />
         </el-form-item>
+        <el-form-item label="单日合计">
+          <el-radio-group v-model="statementForm.dailyTotalMode">
+            <el-radio value="department">按部门</el-radio>
+            <el-radio value="delivery">按送货单</el-radio>
+          </el-radio-group>
+        </el-form-item>
         <el-form-item label="金额模式">
           <el-radio-group v-model="statementForm.amountMode">
             <el-radio value="normal">正常</el-radio>
@@ -595,12 +601,15 @@ async function downloadExcel() {
 
 const statementDialog = ref(false)
 const statementExporting = ref(false)
-const statementForm = reactive({ brandId: undefined, months: [], amountMode: 'normal' })
+const statementForm = reactive({ brandId: undefined, months: [], amountMode: 'normal', dailyTotalMode: 'department' })
 function openCustomerStatement() {
   const month = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit' }).format(new Date())
-  statementForm.brandId = undefined
-  statementForm.months = [month, month]
+  statementForm.brandId = filters.brandId
+  statementForm.months = filters.deliveredRange?.length === 2 && filters.deliveredRange.every(Boolean)
+    ? filters.deliveredRange.map(date => date.slice(0, 7))
+    : [month, month]
   statementForm.amountMode = 'normal'
+  statementForm.dailyTotalMode = 'department'
   statementDialog.value = true
   loadReportOptions().then(data => { options.value = data }).catch(showError)
 }
@@ -610,7 +619,7 @@ async function downloadCustomerStatement() {
   if (statementForm.months?.length !== 2 || !statementForm.months.every(Boolean)) { ElMessage.warning('请选择月份区间'); return }
   statementExporting.value = true
   try {
-    await exportCustomerStatement({ brandId: statementForm.brandId, monthFrom: statementForm.months[0], monthTo: statementForm.months[1], amountMode: statementForm.amountMode })
+    await exportCustomerStatement({ brandId: statementForm.brandId, monthFrom: statementForm.months[0], monthTo: statementForm.months[1], amountMode: statementForm.amountMode, dailyTotalMode: statementForm.dailyTotalMode })
     statementDialog.value = false
   } catch (error) { showError(error) } finally { statementExporting.value = false }
 }

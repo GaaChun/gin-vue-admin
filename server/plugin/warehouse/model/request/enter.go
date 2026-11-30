@@ -161,6 +161,7 @@ type CreateDeliveryInput struct {
 	ReservationToken string                `json:"reservationToken" binding:"required"`
 	DeliveredAt      time.Time             `json:"deliveredAt" binding:"required"`
 	Department       string                `json:"department"`
+	Remark           string                `json:"remark"`
 	BrandID          uint                  `json:"brandId" binding:"required,gt=0"`
 	Details          []DeliveryDetailInput `json:"details" binding:"required,min=1"`
 	Review           bool                  `json:"review"`
@@ -171,6 +172,7 @@ type UpdateDeliveryInput struct {
 	VersionedID
 	DeliveredAt time.Time             `json:"deliveredAt" binding:"required"`
 	Department  string                `json:"department"`
+	Remark      string                `json:"remark"`
 	BrandID     uint                  `json:"brandId" binding:"required,gt=0"`
 	Details     []DeliveryDetailInput `json:"details" binding:"required,min=1"`
 	Review      bool                  `json:"review"`
@@ -222,6 +224,7 @@ type CustomerStatementInput struct {
 	MonthFrom  string `json:"monthFrom" binding:"required"`
 	MonthTo    string `json:"monthTo" binding:"required"`
 	AmountMode string `json:"amountMode"`
+	DailyTotalMode string `json:"dailyTotalMode"`
 }
 
 type UnitListQuery struct {

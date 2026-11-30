@@ -40,10 +40,20 @@ describe('delivery decimal entry', () => {
     expect(settleDeliveryNumber({ quantity: '3', unitPrice: '3.3', amount: '10.00', amountEdited: true }, 'amount')).toMatchObject({ unitPrice: '3.3', amount: '10', amountEdited: true })
   })
 
-  it.each(['-1', '1e2', 'Infinity', '.', '1.00001', '100000000000000'])('does not normalize invalid quantity %s into an accepted value', (input) => {
+  it.each(['1e2', 'Infinity', '.', '-', '1.00001', '100000000000000'])('does not normalize invalid quantity %s into an accepted value', (input) => {
     const committed = settleDeliveryNumber({ quantity: input, unitPrice: '1', amount: '' }, 'quantity')
     expect(committed.quantity).toBe(input)
     expect(decimalError(committed.quantity, 'quantity')).not.toBe('')
+  })
+
+  it('calculates and reverses signed amounts with half-away-from-zero rounding', () => {
+    expect(decimalError('-99999999999999.9999', 'quantity')).toBe('')
+    expect(decimalError('-0.5', 'unitPrice')).toBe('')
+    expect(trimDecimal('-.0500')).toBe('-0.05')
+    expect(calculateAmount('-0.5', '0.05')).toBe('-0.03')
+    expect(calculateAmount('-0.5', '-0.05')).toBe('0.03')
+    expect(updateDeliveryNumber({ quantity: '-3', unitPrice: '0', amount: '10' }, 'amount').unitPrice).toBe('-3.3333')
+    expect(updateDeliveryNumber({ quantity: '3', unitPrice: '0', amount: '-10' }, 'amount').unitPrice).toBe('-3.3333')
   })
 
   it('retains amount precision and integer range checks', () => {

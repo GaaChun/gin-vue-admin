@@ -322,6 +322,24 @@ func TestDeliveryExcelExportUsesListFiltersAndSortWithoutPagination(t *testing.T
 	}
 }
 
+func TestDeliveryExcelImportsNegativeValues(t *testing.T) {
+	_, s := persistedDeliveryFixture(t)
+	ctx := context.Background()
+	data := deliveryExcelFile(t, [][]string{{"one", "", "B1", "", "2026-10-31", ""}}, [][]string{
+		{"one", "M1", "斤", "-3", "1", "10", ""},
+		{"one", "M1", "斤", "2", "-1.25", "", ""},
+		{"one", "M1", "斤", "2", "1", "-4", ""},
+	})
+	if _, err := s.ImportDeliveryExcel(ctx, 4, "导入人", data); err != nil { t.Fatal(err) }
+	page, err := s.List(ctx, req.DeliveryListQuery{})
+	if err != nil || len(page.List) != 1 { t.Fatalf("page=%#v err=%v", page, err) }
+	result, err := s.Detail(ctx, page.List[0].ID)
+	if err != nil || len(result.Details) != 3 { t.Fatalf("detail=%#v err=%v", result, err) }
+	if result.Details[0].UnitPrice.StringFixed(4) != "-3.3333" || result.Details[1].Amount.StringFixed(2) != "-2.50" || result.Details[2].UnitPrice.StringFixed(4) != "-2.0000" || result.Note.TotalAmount.StringFixed(2) != "3.50" {
+		t.Fatalf("negative values not preserved: %#v", result)
+	}
+}
+
 func TestDeliveryExcelValidationLocations(t *testing.T) {
 	for _, tc := range []struct {
 		name, sheet, cell, value, column string
@@ -330,7 +348,7 @@ func TestDeliveryExcelValidationLocations(t *testing.T) {
 		{"unknown brand", deliverySheetName, "C2", "missing", "客户编号", 2},
 		{"unknown material", deliveryDetailSheetName, "B2", "missing", "物料编号", 2},
 		{"unknown unit", deliveryDetailSheetName, "C2", "missing", "单位名称", 2},
-		{"negative quantity", deliveryDetailSheetName, "D2", "-1", "数量", 2},
+		{"invalid signed quantity", deliveryDetailSheetName, "D2", "--1", "数量", 2},
 		{"scientific price", deliveryDetailSheetName, "E2", "1e3", "单价", 2},
 		{"bad price despite amount", deliveryDetailSheetName, "E2", "NaN", "单价", 2},
 		{"precision quantity", deliveryDetailSheetName, "D2", "0.00001", "数量", 2},

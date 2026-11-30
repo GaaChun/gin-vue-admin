@@ -8,11 +8,17 @@ import (
 
 func TestParseDecimalBoundaries(t *testing.T) {
 	if _, err := ParseDecimal("99999999999999.9999", QuantityRule, "quantity"); err != nil { t.Fatalf("maximum quantity rejected: %v", err) }
-	for _, input := range []string{"1.00000", "100000000000000", "1e3", "-1", "NaN"} {
+	for _, input := range []string{"1.00000", "100000000000000", "-100000000000000", "1e3", "--1", "+1", "NaN"} {
 		if _, err := ParseDecimal(input, QuantityRule, "quantity"); err == nil { t.Fatalf("invalid quantity %q accepted", input) }
 	}
 	if got, err := ParseDecimal("0", PriceRule, "unitPrice"); err != nil || !got.IsZero() { t.Fatalf("zero price must be accepted: %v", err) }
 	if got, err := ParseDecimal("0", QuantityRule, "quantity"); err != nil || !got.IsZero() { t.Fatalf("zero quantity must be accepted: %v", err) }
+	for _, input := range []string{"-99999999999999.9999", "-0.0001"} {
+		if _, err := ParseDecimal(input, QuantityRule, "quantity"); err != nil { t.Fatalf("negative quantity %q rejected: %v", input, err) }
+	}
+	for _, rule := range []DecimalRule{FactorRule, {Scale: 4, MaxInteger: 14, AllowZero: true}} {
+		if _, err := ParseDecimal("-1", rule, "value"); err == nil { t.Fatal("negative value accepted by nonnegative rule") }
+	}
 }
 
 func TestLineAmountsRoundEachLineBeforeSumming(t *testing.T) {
@@ -33,6 +39,9 @@ func TestEnteredAmountIsAuthoritativeAndDerivedPriceIsBounded(t *testing.T) {
 		{"10000", "9.99", "0.0010"},
 		{"2", "0.01", "0.0050"},
 		{"2", "0", "0.0000"},
+		{"-3", "10.00", "-3.3333"},
+		{"3", "-10.00", "-3.3333"},
+		{"-3", "-10.00", "3.3333"},
 	} {
 		quantity := decimal.RequireFromString(tc.quantity)
 		price, amount, err := ResolveLinePrice(quantity, "ignored", &tc.amount)
@@ -40,7 +49,7 @@ func TestEnteredAmountIsAuthoritativeAndDerivedPriceIsBounded(t *testing.T) {
 			t.Fatalf("%#v price=%s amount=%v err=%v", tc, price, amount, err)
 		}
 	}
-	for _, input := range []string{"-1", "1.001", "1e3", "NaN", "1000000000000000000000000000000000000"} {
+	for _, input := range []string{"1.001", "1e3", "NaN", "1000000000000000000000000000000000000"} {
 		if _, _, err := ResolveLinePrice(decimal.NewFromInt(1), "1", &input); err == nil {
 			t.Fatalf("invalid amount %q accepted", input)
 		}
@@ -64,6 +73,9 @@ func TestZeroQuantityRetainsEnteredPriceAndAmountWithoutDivision(t *testing.T) {
 		line, err := CalculateLine(decimal.Zero, price, decimal.NewFromInt(1))
 		if err != nil || !line.BaseQuantity.IsZero() || !line.Amount.IsZero() { t.Fatalf("zero quantity line=%#v err=%v", line, err) }
 	}
-	if _, err := CalculateLine(decimal.NewFromInt(-1), decimal.Zero, decimal.NewFromInt(1)); err == nil { t.Fatal("negative quantity accepted") }
+	line, err := CalculateLine(decimal.NewFromInt(-2), decimal.RequireFromString("1.25"), decimal.NewFromInt(3))
+	if err != nil || line.BaseQuantity.String() != "-6" || line.Amount.StringFixed(2) != "-2.50" { t.Fatalf("negative quantity line=%#v err=%v", line, err) }
+	line, err = CalculateLine(decimal.NewFromInt(-2), decimal.RequireFromString("-1.25"), decimal.NewFromInt(3))
+	if err != nil || line.Amount.StringFixed(2) != "2.50" { t.Fatalf("negative quantity and price line=%#v err=%v", line, err) }
 	if _, err := CalculateLine(decimal.Zero, decimal.Zero, decimal.Zero); err == nil { t.Fatal("zero conversion factor accepted") }
 }

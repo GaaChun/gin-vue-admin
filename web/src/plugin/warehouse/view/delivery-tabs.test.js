@@ -96,7 +96,8 @@ it('retains a copied new delivery and its draft when switching to its already-op
   await editor().copyDocument()
   await flushPromises()
   const copiedRoute = snapshotRoute(router.currentRoute.value)
-  expect(copiedRoute.query).toEqual({ whDelivery: '1', whNew: '1' })
+  expect(copiedRoute.query).toEqual({ whDelivery: '1', whNew: '1', whCopy: expect.any(String) })
+  const copiedDraftKey = `warehouse.delivery.1.draft.new.${copiedRoute.query.whCopy}`
   expect(editor().form.department).toBe('原单部门')
   editor().form.department = '复制后未保存的部门'
   await flushPromises()
@@ -104,7 +105,7 @@ it('retains a copied new delivery and its draft when switching to its already-op
   await router.push(documentRoute(10))
   await flushPromises()
   expect(tabs.historys.map(routeTabKey)).toContain(routeTabKey(copiedRoute))
-  expect(JSON.parse(sessionStorage.getItem('warehouse.delivery.1.draft.new')).form.department).toBe('复制后未保存的部门')
+  expect(JSON.parse(sessionStorage.getItem(copiedDraftKey)).form.department).toBe('复制后未保存的部门')
 
   await router.push(copiedRoute)
   await flushPromises()
@@ -123,7 +124,38 @@ it('retains a copied new delivery and its draft when switching to its already-op
   await discarded
   await flushPromises()
   expect(tabs.historys.map(routeTabKey)).not.toContain(routeTabKey(copiedRoute))
-  expect(sessionStorage.getItem('warehouse.delivery.1.draft.new')).toBeNull()
+  expect(sessionStorage.getItem(copiedDraftKey)).toBeNull()
+})
+
+it('keeps the original new draft, unsaved source and multiple copied drafts isolated', async () => {
+  const { router, tabs, editor } = await setupTabs(draftRoute(), true)
+  editor().form.department = '原新建草稿'
+  await router.push(documentRoute(10))
+  await flushPromises()
+  editor().form.department = '原单未保存'
+  await editor().copyDocument('full')
+  await flushPromises()
+  const first = snapshotRoute(router.currentRoute.value)
+  expect(editor().form.department).toBe('原单未保存')
+  editor().form.department = '第一份草稿'
+  await router.push(documentRoute(10))
+  await flushPromises()
+  expect(editor().form.department).toBe('原单未保存')
+  await editor().copyDocument('header')
+  await flushPromises()
+  const second = snapshotRoute(router.currentRoute.value)
+  expect(second.query.whCopy).not.toBe(first.query.whCopy)
+  editor().form.department = '第二份草稿'
+  await router.push(draftRoute())
+  await flushPromises()
+  expect(editor().form.department).toBe('原新建草稿')
+  await router.push(first)
+  await flushPromises()
+  expect(editor().form.department).toBe('第一份草稿')
+  await router.push(second)
+  await flushPromises()
+  expect(editor().form.department).toBe('第二份草稿')
+  expect(tabs.historys.map(routeTabKey)).toEqual(expect.arrayContaining([routeTabKey(draftRoute()), routeTabKey(first), routeTabKey(second)]))
 })
 
 it('distinguishes same-name query contexts and still replaces only a newly saved draft tab', async () => {

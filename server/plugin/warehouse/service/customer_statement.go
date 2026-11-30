@@ -42,6 +42,9 @@ func (s *ReconciliationService) CustomerStatement(ctx context.Context, in req.Cu
 	if in.AmountMode != "" && in.AmountMode != "normal" && in.AmountMode != "floorHalf" {
 		return nil, domainError(ValidationFailed, "金额模式必须为normal或floorHalf", "amountMode")
 	}
+	if in.DailyTotalMode != "" && in.DailyTotalMode != "department" && in.DailyTotalMode != "delivery" {
+		return nil, domainError(ValidationFailed, "单日合计模式必须为department或delivery", "dailyTotalMode")
+	}
 	from, until, err := statementMonths(in)
 	if err != nil {
 		return nil, err
@@ -76,7 +79,11 @@ func (s *ReconciliationService) CustomerStatement(ctx context.Context, in req.Cu
 			}
 		}
 		var err error
-		data, err = buildCustomerStatement(name, from, until, matched)
+		if in.DailyTotalMode == "delivery" {
+			data, err = buildDeliveryCustomerStatement(name, from, until, matched)
+		} else {
+			data, err = buildCustomerStatement(name, from, until, matched)
+		}
 		return err
 	})
 	return data, err

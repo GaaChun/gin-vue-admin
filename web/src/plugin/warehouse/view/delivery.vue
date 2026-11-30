@@ -96,6 +96,7 @@
           </el-form-item>
           <el-form-item label="部门"><el-autocomplete v-model="form.department" :fetch-suggestions="suggestDepartments" :trigger-on-focus="true" highlight-first-item maxlength="100" placeholder="请输入部门" @focus="departmentFocus = true" @input="departmentFocus = false" /></el-form-item>
           <el-form-item label="送货日期" required><div @keydown.capture="adjustDeliveryDate"><el-date-picker v-model="form.deliveredAt" type="date" value-format="YYYY-MM-DD" placeholder="选择送货日期" /></div></el-form-item>
+          <el-form-item label="备注"><el-input v-model="form.remark" placeholder="请输入备注" clearable /></el-form-item>
           <el-form-item v-if="idOf(note)" label="创建人"><el-input :model-value="note.createdByNameSnapshot || '—'" readonly /></el-form-item>
           <el-form-item v-if="idOf(note)" label="创建时间"><el-input :model-value="displayTime(note.createdAt ?? note.CreatedAt)" readonly /></el-form-item>
           <el-form-item v-if="idOf(note)" label="修改人"><el-input :model-value="note.updatedByName || userNickname(note.updatedBy)" readonly /></el-form-item>
@@ -111,7 +112,7 @@
             <el-button :disabled="!canEdit || !optionsReady" @click="openQuickMaterialCreate">新建物料并添加</el-button>
             <el-button type="danger" :disabled="!canEdit || !selectedDetailRows.length" @click="removeSelectedRows">移除所选</el-button>
           </div>
-          <span class="editor-hint">数量、单价最多4位小数，金额最多2位小数，均可为0且不小于0；Enter / Tab 前进，Shift+Enter / Shift+Tab 返回。</span>
+          <span class="editor-hint">数量、单价最多4位小数，金额最多2位小数，均可为负数；Enter / Tab 前进，Shift+Enter / Shift+Tab 返回。</span>
         </div>
         <div v-if="dragPreview" class="detail-drag-preview" role="status"><strong>正在移动：{{ dragPreview }}</strong><span>{{ dragTargetKey ? `松开以插入目标行${dragPosition === 'before' ? '之前' : '之后'}` : '拖到目标行的上半部或下半部；松开确认，Esc 取消' }}</span></div>
         <el-table :key="detailColumnSignature" ref="detailTable" :data="displayRows" row-key="rowKey" :row-class-name="detailRowClass" border size="small" class="detail-table" show-summary :summary-method="tableSummary" @selection-change="detailSelectionChanged" @row-click="toggleDetailRow" @row-dblclick="activateRow" @sort-change="changeDetailSort" @header-dragend="onDetailHeaderDragEnd" @dragover="hoverRowDrag" @dragleave="leaveRowDrag" @drop="handleRowDrop">
@@ -159,6 +160,8 @@
         <div class="delivery-detail-navigation">
           <el-button :disabled="!idOf(note) || editorLoading || saving || actionLoading || rowsLoading" @click="reloadEditor">刷新</el-button>
           <el-button v-if="idOf(note)" :disabled="editorLoading || saving || actionLoading || rowsLoading || reserving" @click="copyDocument">复制单据</el-button>
+          <el-button v-if="idOf(note)" :disabled="editorLoading || saving || actionLoading || rowsLoading || reserving" @click="copyDocument('full')">完整复制</el-button>
+          <el-button v-if="idOf(note)" :disabled="editorLoading || saving || actionLoading || rowsLoading || reserving" @click="copyDocument('header')">保留单头复制</el-button>
           <el-button type="primary" :disabled="!optionsReady || editorLoading || saving || actionLoading || rowsLoading || reserving" @click="openNew">新增</el-button>
           <el-button :disabled="!canNavigatePrevious" @click="navigateDocument(-1)">上一张</el-button>
           <el-button :disabled="!canNavigateNext" @click="navigateDocument(1)">下一张</el-button>
@@ -378,7 +381,7 @@ const reservation = reactive({ number: '', token: '' })
 const note = ref({})
 const customerSearch = ref('')
 const brandSelect = ref()
-const form = reactive({ brandId: undefined, department: '', deliveredAt: '' })
+const form = reactive({ brandId: undefined, department: '', remark: '', deliveredAt: '' })
 const departments = ref([])
 const quickMaterialSearch = ref('')
 const quickMaterialDialogOpen = ref(false)
@@ -540,14 +543,14 @@ async function createQuickMaterial() {
 const detailRoute = computed(() => route.query.whDelivery === '1' && (route.query.whId || route.query.whNew === '1'))
 function listRouteQuery() {
   const query = { ...route.query }
-  delete query.whDelivery; delete query.whId; delete query.whNew
+  delete query.whDelivery; delete query.whId; delete query.whNew; delete query.whCopy
   return query
 }
 function enterDetail(id) {
   const query = { ...route.query, whDelivery: '1' }
   if (id) {
     query.whId = String(id)
-    delete query.whNew
+    delete query.whNew; delete query.whCopy
   } else {
     delete query.whId
     query.whNew = '1'
@@ -625,7 +628,7 @@ function shanghaiInput(value) {
 function displayTime(value) { return shanghaiInput(value).replace('T', ' ') || '—' }
 function displayDate(value) { return shanghaiInput(value).slice(0, 10) || '—' }
 function signature() {
-  return JSON.stringify({ brandId: form.brandId, department: form.department, deliveredAt: form.deliveredAt, details: rows.value.map((row) => [row.id, row.materialId, row.materialUnitId, row.quantity, row.unitPrice, row.amountEdited ? row.amount : undefined, row.remark]) })
+  return JSON.stringify({ brandId: form.brandId, department: form.department, remark: form.remark, deliveredAt: form.deliveredAt, details: rows.value.map((row) => [row.id, row.materialId, row.materialUnitId, row.quantity, row.unitPrice, row.amountEdited ? row.amount : undefined, row.remark]) })
 }
 function emptyRow() {
   return { rowKey: `delivery-row-${++nextRowKey}`, id: undefined, materialId: undefined, materialUnitId: undefined, materialCode: '', materialName: '', specification: '', unitName: '', quantity: '', unitPrice: '', remark: '', units: [], unitsLoaded: false, keyword: '', errors: {}, loading: false, composing: false, materialOpen: false, unitOpen: false }
@@ -783,23 +786,24 @@ function resetEditor() {
   reservationError.value = ''; conflictMessage.value = ''; lineCategoryId.value = undefined
   detailSortBy.value = ''; detailSortOrder.value = ''; endRowDrag()
   reserving.value = false
-  Object.assign(form, { brandId: undefined, department: '', deliveredAt: shanghaiInput(new Date()).slice(0, 10) })
+  Object.assign(form, { brandId: undefined, department: '', remark: '', deliveredAt: shanghaiInput(new Date()).slice(0, 10) })
 }
 async function openNew() {
   if (editorLoading.value || saving.value || actionLoading.value || rowsLoading.value || reserving.value) return
   if (detailRoute.value) {
     if (dirty.value && !(await confirm('新增单据将放弃当前送货单的未保存修改，确定继续？', '新建送货单'))) return
     clearEditorDraft()
-    clearEditorDraft('new')
+    if (!route.query.whCopy) clearEditorDraft('new')
     editorReady = false
     if (!idOf(note.value)) return initializeNew()
   }
   return enterDetail(null)
 }
-async function copyDocument() {
+async function copyDocument(mode = 'default') {
   if (!idOf(note.value) || editorLoading.value || saving.value || actionLoading.value || rowsLoading.value || reserving.value) return
   if (dirty.value && !(await confirm('复制将使用当前页面内容；原单未保存的修改不会写回。确定继续？', '复制单据'))) return
-  const copiedRows = rows.value.filter((row) => !isEmptyRow(row)).map((row) => ({
+  persistEditorDraft()
+  const copiedRows = mode === 'header' ? [] : rows.value.filter((row) => !isEmptyRow(row)).map((row) => ({
     ...emptyRow(),
     materialId: row.materialId,
     materialUnitId: row.materialUnitId,
@@ -807,26 +811,31 @@ async function copyDocument() {
     materialName: row.materialName,
     specification: row.specification,
     unitName: row.unitName,
-    quantity: '0',
+    quantity: mode === 'full' ? String(row.quantity) : '0',
     unitPrice: String(row.unitPrice),
-    amount: '0',
-    amountEdited: false,
+    amount: mode === 'full' ? row.amount : '0',
+    amountEdited: mode === 'full' ? !!row.amountEdited : false,
     remark: row.remark,
     units: row.units.map((unit) => ({ ...unit })),
     unitsLoaded: false
   }))
-  if (!writeSession('draft.new', {
+  let copyId
+  do { copyId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}` } while (readSession(`draft.new.${copyId}`))
+  if (!writeSession(`draft.new.${copyId}`, {
     form: { ...form },
     reservation: {},
     rows: copiedRows.length ? copiedRows : [emptyRow()]
   })) return
-  return enterDetail(null)
+  const query = { ...route.query, whDelivery: '1', whNew: '1', whCopy: copyId }
+  delete query.whId
+  return router.push({ name: route.name, query })
 }
 async function initializeNew() {
   const sequence = ++editorSequence
-  const draft = readSession('draft.new')
+  const document = route.query.whCopy ? `new.${route.query.whCopy}` : 'new'
+  const draft = readSession(`draft.${document}`)
   editorReady = false
-  editorDocument = 'new'
+  editorDocument = document
   editorLoading.value = false
   resetEditor()
   rows.value = [emptyRow()]
@@ -855,10 +864,10 @@ function restoreEditorDraft(draft, isNew = false) {
 }
 function persistEditorDraft() {
   if (closedByTab || !viewActive || !editorReady || !editorOpen.value || editorLoading.value || saving.value || !stateAccount) return
-  if (editorDocument !== 'new' && !dirty.value) { clearEditorDraft(); return }
-  if (editorDocument === 'new' && idOf(note.value)) return
+  if (!editorDocument.startsWith('new') && !dirty.value) { clearEditorDraft(); return }
+  if (editorDocument.startsWith('new') && idOf(note.value)) return
   writeSession(`draft.${editorDocument}`, {
-    note: editorDocument === 'new' ? undefined : { ...note.value },
+    note: editorDocument.startsWith('new') ? undefined : { ...note.value },
     form: { ...form }, reservation: { ...reservation }, rows: rows.value,
     savedSignature: savedSignature.value, detailSortBy: detailSortBy.value,
     detailSortOrder: detailSortOrder.value, lineCategoryId: lineCategoryId.value
@@ -907,7 +916,7 @@ async function readAggregate(data) {
   const current = data.note ?? data.Note
   const details = data.details ?? data.Details
   if (!current || !Array.isArray(details)) throw new Error('送货单详情结构无效')
-  note.value = current; form.brandId = current.brandId; form.department = current.department || ''; form.deliveredAt = shanghaiInput(current.deliveredAt).slice(0, 10)
+  note.value = current; form.brandId = current.brandId; form.department = current.department || ''; form.remark = current.remark || ''; form.deliveredAt = shanghaiInput(current.deliveredAt).slice(0, 10)
   rows.value = details.map((detail) => ({
     ...emptyRow(), id: idOf(detail), materialId: detail.materialId, materialUnitId: detail.materialUnitId,
     materialCode: detail.materialCodeSnapshot, materialName: detail.materialNameSnapshot,
@@ -988,7 +997,7 @@ async function navigateDocument(direction) {
   clearEditorDraft()
   editorReady = false
   const query = { ...route.query, whDelivery: '1', whId: String(idOf(target)) }
-  delete query.whNew
+  delete query.whNew; delete query.whCopy
   await router.push({ name: route.name, query })
 }
 async function confirm(message, title = '操作确认') {
@@ -1205,7 +1214,8 @@ function compactAmount(value) {
   return value == null ? value : trimDecimal(value)
 }
 function inputNumber(row, field, value) {
-  const text = String(value).replace(/[^\d.]/g, '')
+  const raw = String(value)
+  const text = (raw.startsWith('-') ? '-' : '') + raw.replace(/[^\d.]/g, '')
   const point = text.indexOf('.')
   row[field] = point < 0 ? text : text.slice(0, point + 1) + text.slice(point + 1).replace(/\./g, '')
   clearFieldError(row, field)
@@ -1314,7 +1324,7 @@ async function save(continueNew = false, review = false, forClose = false, autom
   if (!details) return false
   const id = idOf(note.value)
   const actor = stateAccount
-  const data = { ...(id ? { id, version: note.value.version } : { reservationToken: reservation.token }), brandId: form.brandId, department: form.department.trim(), deliveredAt: `${form.deliveredAt}T00:00:00+08:00`, details }
+  const data = { ...(id ? { id, version: note.value.version } : { reservationToken: reservation.token }), brandId: form.brandId, department: form.department.trim(), remark: form.remark, deliveredAt: `${form.deliveredAt}T00:00:00+08:00`, details }
   const submittedRows = rows.value.map((row, index) => ({ row, index })).filter(({ row }) => !isEmptyRow(row))
   const submittedSignature = JSON.parse(signature())
   const focusedElement = document.activeElement?.closest?.('.delivery-page') ? document.activeElement : null
@@ -1322,10 +1332,10 @@ async function save(continueNew = false, review = false, forClose = false, autom
   saving.value = true
   try {
     const saved = await request({ url: `${base}/${id ? 'update' : 'create'}`, method: id ? 'put' : 'post', data })
-    clearEditorDraft(id ? String(id) : 'new', actor)
+    clearEditorDraft(id ? String(id) : editorDocument, actor)
     if (actor !== accountKey()) return false
     if (continueNew) {
-      clearEditorDraft('new')
+      if (!route.query.whCopy) clearEditorDraft('new')
       editorReady = false
       const query = { ...route.query, whDelivery: '1', whNew: '1' }
       delete query.whId
@@ -1443,7 +1453,7 @@ const closeHandler = {
     closedByTab = true
     if (detailRoute.value) {
       clearEditorDraft()
-      if (route.query.whNew === '1') clearEditorDraft('new')
+      if (route.query.whNew === '1' && !route.query.whCopy) clearEditorDraft('new')
     } else clearDeliveryListState(stateAccount, route)
   }
 }
@@ -1496,7 +1506,7 @@ async function restoreRouteEditor() {
 }
 async function migrateSavedRoute(id) {
   const query = { ...route.query, whId: String(id) }
-  delete query.whNew
+  delete query.whNew; delete query.whCopy
   const to = { name: route.name, params: { ...route.params }, query, hash: route.hash || '' }
   emitter.emit('migrateRouteTab', { from: snapshotRoute(route), to })
   await router.replace(to)
@@ -1546,7 +1556,7 @@ watch(() => idOf(userStore.userInfo), () => {
   if (stateAccount && currentView()) { loadList(); loadOptions(); restoreRouteEditor() }
 })
 onMounted(() => { loadList(); loadOptions(); loadDepartments(); loadUsers(); loadColumnWidths(tableWidthKey) })
-watch(() => [route.query.whDelivery, route.query.whId, route.query.whNew], restoreRouteEditor, { immediate: true })
+watch(() => [route.query.whDelivery, route.query.whId, route.query.whNew, route.query.whCopy], restoreRouteEditor, { immediate: true })
 </script>
 
 <style scoped>

@@ -149,6 +149,7 @@ func TestCustomerStatementRejectsInvalidInputs(t *testing.T) {
 		{BrandID: 1, MonthFrom: "24-01", MonthTo: "2024-01"},
 		{BrandID: 1, MonthFrom: "1899-01", MonthTo: "2024-01"},
 		{BrandID: 1, MonthFrom: "2024-01", MonthTo: "2024-01", AmountMode: "unknown"},
+		{BrandID: 1, MonthFrom: "2024-01", MonthTo: "2024-01", DailyTotalMode: "unknown"},
 	} {
 		if _, err := NewReconciliationService(nil).CustomerStatement(context.Background(), in); err == nil {
 			t.Fatalf("invalid input accepted: %+v", in)
