@@ -82,7 +82,7 @@ func (s *ReconciliationService) CustomerStatement(ctx context.Context, in req.Cu
 					fraction := amount.Sub(whole)
 					if fraction.GreaterThanOrEqual(decimal.RequireFromString("0.8")) {
 						whole = whole.Add(decimal.NewFromInt(1))
-					} else if fraction.IsPositive() {
+					} else if fraction.GreaterThanOrEqual(decimal.New(5, -1)) {
 						whole = whole.Add(decimal.NewFromFloat(0.5))
 					}
 					matched[i].Amount = whole

@@ -178,7 +178,7 @@
           </el-radio-group>
         </el-form-item>
         <p v-if="statementForm.amountMode === 'floorHalf'" class="report-hint">每条物料金额向下取至半元后再汇总，合计同为半元，不修改原单据。</p>
-        <p v-if="statementForm.amountMode === 'xinhuiDengjiaosha'" class="report-hint">每条物料金额的小数部分不足0.8计0.5，0.8及以上进为整数；整数不变，汇总后不修改原单据。</p>
+        <p v-if="statementForm.amountMode === 'xinhuiDengjiaosha'" class="report-hint">每条物料金额的小数部分不足0.5计0，0.5至不足0.8计0.5，0.8及以上进为整数；汇总后不修改原单据。</p>
         <!-- <p class="report-hint">按北京时间汇总已审核、已复审送货金额；每月一个工作表，部门按该月实际数据生成，不受当前查询条件影响。</p> -->
       </el-form>
       <template #footer><el-button :disabled="statementExporting" @click="statementDialog = false">取消</el-button><el-button type="primary" :loading="statementExporting" @click="downloadCustomerStatement">确定导出</el-button></template>
