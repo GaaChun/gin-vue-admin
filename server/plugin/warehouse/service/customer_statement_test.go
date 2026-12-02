@@ -232,11 +232,15 @@ func TestCustomerStatementAmountModesRoundLinesBeforeSumming(t *testing.T) {
 		amounts []string
 		floor   string
 		normal  string
+		xinhui  string
 	}{
-		{"below half", []string{"10.4"}, "10", "10.4"},
-		{"exact half", []string{"10.5"}, "10.5", "10.5"},
-		{"below next whole", []string{"10.99"}, "10.5", "10.99"},
-		{"round each line not aggregate", []string{"10.4", "10.99"}, "20.5", "21.39"},
+		{"whole", []string{"10"}, "10", "10", "10"},
+		{"below half", []string{"10.4"}, "10", "10.4", "10.5"},
+		{"exact half", []string{"10.5"}, "10.5", "10.5", "10.5"},
+		{"below threshold", []string{"10.79"}, "10.5", "10.79", "10.5"},
+		{"exact threshold", []string{"10.8"}, "10.5", "10.8", "11"},
+		{"below next whole", []string{"10.99"}, "10.5", "10.99", "11"},
+		{"round each line not aggregate", []string{"10.4", "10.99"}, "20.5", "21.39", "21.5"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			db, deliveries := persistedDeliveryFixture(t)
@@ -248,7 +252,7 @@ func TestCustomerStatementAmountModesRoundLinesBeforeSumming(t *testing.T) {
 				}
 			}
 			service := NewReconciliationService(db)
-			for _, mode := range []string{"floorHalf", "normal", ""} {
+			for _, mode := range []string{"floorHalf", "normal", "", "xinhuiDengjiaosha"} {
 				input := req.CustomerStatementInput{BrandID: 1, MonthFrom: "2026-10", MonthTo: "2026-10", AmountMode: mode}
 				data, err := service.CustomerStatement(context.Background(), input)
 				if err != nil {
@@ -261,6 +265,9 @@ func TestCustomerStatementAmountModesRoundLinesBeforeSumming(t *testing.T) {
 				want := test.normal
 				if mode == "floorHalf" {
 					want = test.floor
+				}
+				if mode == "xinhuiDengjiaosha" {
+					want = test.xinhui
 				}
 				for _, cell := range []string{"B3", "C3", "B6", "C6"} {
 					got := statementCell(t, book, "2026-10", cell)
