@@ -286,3 +286,13 @@ it('locks transfers, confirmation, cancellation, searches and checkboxes while l
   await click('picker-confirm')
   expect(wrapper.emitted('confirm')).toEqual([[[materials[0]]]])
 })
+
+it('moves and confirms materials selected using mobile cards', async () => {
+  await setup()
+  const cards = control('candidate-cards').findAll('.picker-card')
+  await cards[1].get('input').setValue(true)
+  await click('move-right')
+  expect(control('selected-cards').text()).toContain('白油')
+  await click('picker-confirm')
+  expect(wrapper.emitted('confirm')).toEqual([[[materials[1]]]])
+})
