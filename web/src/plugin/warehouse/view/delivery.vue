@@ -24,9 +24,11 @@
       </el-form>
     </div>
     <div v-show="!detailRoute" class="gva-table-box delivery-list-panel">
-      <div class="gva-btn-list">
+      <div class="gva-btn-list delivery-list-toolbar" :class="{ 'is-more-open': listActionsOpen }">
         <el-button type="primary" :disabled="!optionsReady || editorLoading" @click="openNew">新建送货单</el-button>
         <el-button :loading="listLoading" @click="loadList">刷新</el-button>
+        <button type="button" class="delivery-more-toggle" :aria-expanded="listActionsOpen" aria-controls="delivery-list-secondary" @click="listActionsOpen = !listActionsOpen">更多操作</button>
+        <div id="delivery-list-secondary" class="delivery-secondary-actions">
         <el-button data-action="delivery-template" :loading="fileBusy" :disabled="fileBusy" @click="runFileAction('template')">下载模板</el-button>
         <el-upload accept=".xlsx" :show-file-list="false" :before-upload="beforeImport" :http-request="handleImport" :disabled="fileBusy">
           <el-button data-action="delivery-import" :loading="fileBusy" :disabled="fileBusy">导入 Excel</el-button>
@@ -40,6 +42,7 @@
         <el-button data-action="cancel-rereview-selected" type="warning" :disabled="!selectedReReviewed.length || actionLoading" :loading="batchLoading === 'cancelReReview'" @click="batchTransition('cancelReReview')">取消复审</el-button>
         <el-button data-action="delete-selected" type="danger" :disabled="!selectedDrafts.length || actionLoading" :loading="batchLoading === 'delete'" @click="batchTransition('delete')">删除</el-button>
         <el-button @click="router.push({ name: 'warehouseDeliveryDisplaySettings' })">单据展示设置</el-button>
+        </div>
       </div>
       <!-- <p class="editor-hint">仅支持非空 .xlsx 文件，最大 20MiB。导入按单号替换未审核单据的全部明细，任一行失败整份文件回滚；筛选导出包含当前筛选全部单据，所选导出每张单据单独生成一个工作表。</p> -->
       <el-alert v-if="listError" :title="listError" type="error" show-icon :closable="false" />
@@ -131,11 +134,14 @@
           <el-form-item v-if="idOf(note)" label="复审备注"><el-input :model-value="note.reReviewOpinion || '—'" type="textarea" autosize readonly /></el-form-item>
         </el-form>
         <div v-if="!readonly" class="editor-tools">
-          <div class="editor-tool-actions">
+          <div class="editor-tool-actions" :class="{ 'is-more-open': editorActionsOpen }">
             <el-button :disabled="!canEdit" @click="addBlankRow">新增空行</el-button>
             <el-button type="primary" :disabled="!canEdit || !optionsReady" @click="openMaterialPicker">选择物料</el-button>
+            <button type="button" class="delivery-more-toggle" :aria-expanded="editorActionsOpen" aria-controls="delivery-editor-secondary" @click="editorActionsOpen = !editorActionsOpen">更多操作</button>
+            <div id="delivery-editor-secondary" class="delivery-secondary-actions">
             <el-button :disabled="!canEdit || !optionsReady" @click="openQuickMaterialCreate">新建物料并添加</el-button>
             <el-button type="danger" :disabled="!canEdit || !selectedDetailRows.length" @click="removeSelectedRows">移除所选</el-button>
+            </div>
           </div>
           <span class="editor-hint">数量、单价最多4位小数，金额最多2位小数，均可为负数；Enter / Tab 前进，Shift+Enter / Shift+Tab 返回。</span>
         </div>
@@ -220,19 +226,24 @@
         
       </div>
       </div>
-      <footer class="delivery-detail-footer">
+      <footer class="delivery-detail-footer" :class="{ 'is-more-open': detailActionsOpen }">
         <div class="delivery-detail-navigation">
+          <div id="delivery-detail-navigation-secondary" class="delivery-secondary-actions">
           <el-button :disabled="!idOf(note) || editorLoading || saving || actionLoading || rowsLoading" @click="reloadEditor">刷新</el-button>
           <el-button v-if="idOf(note)" :disabled="editorLoading || saving || actionLoading || rowsLoading || reserving" @click="copyDocument">复制单据</el-button>
           <el-button v-if="idOf(note)" :disabled="editorLoading || saving || actionLoading || rowsLoading || reserving" @click="copyDocument('full')">完整复制</el-button>
           <el-button v-if="idOf(note)" :disabled="editorLoading || saving || actionLoading || rowsLoading || reserving" @click="copyDocument('header')">保留单头复制</el-button>
+          </div>
           <el-button type="primary" :disabled="!optionsReady || editorLoading || saving || actionLoading || rowsLoading || reserving" @click="openNew">新增</el-button>
           <el-button :disabled="!canNavigatePrevious" @click="navigateDocument(-1)">上一张</el-button>
           <el-button :disabled="!canNavigateNext" @click="navigateDocument(1)">下一张</el-button>
         </div>
         <div class="delivery-detail-actions">
+          <button type="button" class="delivery-more-toggle" :aria-expanded="detailActionsOpen" aria-controls="delivery-detail-navigation-secondary delivery-detail-actions-secondary" @click="detailActionsOpen = !detailActionsOpen">更多操作</button>
+          <div id="delivery-detail-actions-secondary" class="delivery-secondary-actions">
           <el-button v-if="idOf(note) && !readonly" type="danger" :disabled="!canEdit" @click="transition(note, 'delete')">删除</el-button>
           <el-button v-if="!readonly" :loading="saving" :disabled="!canEdit || (!idOf(note) && !reservation.token)" @click="save(true)">保存并继续新增</el-button>
+          </div>
           <el-button v-if="!readonly" type="primary" :loading="saving" :disabled="!canEdit || (!idOf(note) && !reservation.token)" @click="save()">保存</el-button>
           <el-button v-if="!readonly" type="success" :loading="saving" :disabled="!canEdit || (!idOf(note) && !reservation.token)" @click="save(false, true)">审核</el-button>
           <el-button v-if="note.status === 'reviewed'" type="warning" :loading="actionLoading" :disabled="actionLoading || editorLoading" @click="transition(note, 'unreview')">反审核</el-button>
@@ -356,6 +367,9 @@ const orderedDisplayColumns = computed(() => displaySettings.value.list.columns.
 const orderedDetailColumns = computed(() => displaySettings.value.detail.columns.map((key) => detailFieldMap.get(key)))
 const detailColumnSignature = computed(() => `${displaySettings.value.detail.columns.join(',')}:${displaySettings.value.detail.frozen}`)
 const moreFiltersOpen = ref(false)
+const listActionsOpen = ref(false)
+const detailActionsOpen = ref(false)
+const editorActionsOpen = ref(false)
 const filterGroups = computed(() => ['basic', 'more'].map((key) => ({
   key, fields: displaySettings.value.filters[key].map((field) => filterFieldMap.get(field))
 })))
@@ -1639,6 +1653,8 @@ watch(() => [route.query.whDelivery, route.query.whId, route.query.whNew, route.
 .delivery-list-table { flex: 1; min-height: 0; }
 .delivery-mobile-list, .delivery-mobile-pagination { display: none; }
 .delivery-mobile-details { display: none; }
+.delivery-more-toggle { display: none; }
+.delivery-secondary-actions { display: contents; }
 .delivery-status { font-size: 16px; }
 .delivery-page :deep(.el-table) { font-size: 14px; }
 .delivery-filters :deep(.delivery-date-range) { width: 270px; }
@@ -1688,6 +1704,12 @@ watch(() => [route.query.whDelivery, route.query.whId, route.query.whNew, route.
  .delivery-row-actions :deep(.el-button + .el-button) { margin-left: 0; }
  .delivery-editor > .el-alert { margin-bottom: 12px; }
 @media (max-width: 767px) {
+  .delivery-list-toolbar, .delivery-detail-navigation, .delivery-detail-actions, .editor-tool-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+  .delivery-list-toolbar :deep(.el-button), .delivery-detail-navigation :deep(.el-button), .delivery-detail-actions :deep(.el-button), .editor-tool-actions :deep(.el-button), .delivery-detail-heading-actions :deep(.el-button) { min-height: 44px; margin-left: 0; }
+  .delivery-more-toggle { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 15px; border: 1px solid var(--el-border-color); border-radius: 4px; color: var(--el-text-color-regular); background: var(--el-bg-color); font: inherit; cursor: pointer; }
+  .delivery-more-toggle:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 2px; }
+  .delivery-list-toolbar:not(.is-more-open) .delivery-secondary-actions, .delivery-detail-footer:not(.is-more-open) .delivery-secondary-actions, .editor-tool-actions:not(.is-more-open) .delivery-secondary-actions { display: none; }
+  .delivery-detail-footer { max-width: 100%; }
   .delivery-list-page { height: auto; min-height: 0; }
   .delivery-list-panel { min-width: 0; }
   .delivery-list-table, .delivery-desktop-pagination { display: none; }
