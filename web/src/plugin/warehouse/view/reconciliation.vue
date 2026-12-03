@@ -107,6 +107,16 @@
             </div>
         </div>
         <p class="report-scroll-hint">表格可左右滑动查看更多列</p>
+        <details v-if="lastQuery && resultColumns.length" class="mobile-column-order">
+          <summary>调整结果列顺序</summary>
+          <ol>
+            <li v-for="(column, index) in resultColumns" :key="column.id">
+              <span>{{ column.label }}</span>
+              <button type="button" :disabled="loading || index === 0" :aria-label="`将${column.label}向前移动`" @click="moveResultColumn(column.id, -1)">上移</button>
+              <button type="button" :disabled="loading || index === resultColumns.length - 1" :aria-label="`将${column.label}向后移动`" @click="moveResultColumn(column.id, 1)">下移</button>
+            </li>
+          </ol>
+        </details>
         <el-table
           ref="resultTable"
           v-loading="loading"
@@ -789,6 +799,7 @@ onBeforeUnmount(() => {
 .report-search, .results-heading, .results-footer, .result-alert { flex-shrink: 0; }
 .report-results > .report-hint { max-height: 60px; overflow: auto; flex-shrink: 0; }
 .report-scroll-hint { display: none; }
+.mobile-column-order { display: none; }
 .result-actions { display: flex; align-items: center; gap: 12px; }
 .result-alert { margin-bottom: 14px; }
 .results-heading { margin-bottom: 14px; }
@@ -829,6 +840,13 @@ onBeforeUnmount(() => {
   .column-picker :deep(.el-checkbox) { height: auto; min-height: 40px; }
   .scheme-toolbar :deep(.el-button), .filter-actions :deep(.el-button) { min-height: 40px; }
   .report-scroll-hint { display: block; margin: 0 0 8px; color: var(--el-text-color-secondary); font-size: 12px; }
+  .mobile-column-order { display: block; flex: none; max-height: 240px; overflow: auto; margin-bottom: 8px; }
+  .mobile-column-order summary { cursor: pointer; padding: 12px 0; color: var(--el-color-primary); }
+  .mobile-column-order ol { margin: 0; padding: 0; list-style: none; }
+  .mobile-column-order li { display: flex; align-items: center; gap: 8px; }
+  .mobile-column-order li span { flex: 1; overflow-wrap: anywhere; }
+  .mobile-column-order button { min-width: 44px; min-height: 44px; border: 1px solid var(--el-border-color); border-radius: 4px; background: var(--el-bg-color); color: var(--el-text-color-primary); }
+  .mobile-column-order button:disabled { color: var(--el-text-color-disabled); }
   .results-footer { min-width: 0; overflow-x: auto; }
   .report-dialog-form :deep(.el-form-item) { flex-direction: column; align-items: stretch; }
   .report-dialog-form :deep(.el-form-item__label) { width: 100% !important; height: auto; justify-content: flex-start; padding: 0 0 4px; line-height: 20px; }

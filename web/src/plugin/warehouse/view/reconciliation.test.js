@@ -309,6 +309,16 @@ it('applies status/department only on query and reuses their snapshot for paging
   expect(mocks.queryReport.mock.lastCall[0].filters).toEqual({ statuses: defaults })
 })
 
+it('applies mobile column ordering to the report and export', async () => {
+  await start()
+  await wrapper.findAll('.mobile-column-order li')[0].findAll('button')[1].trigger('click')
+  const ordered = ['noteNumber', 'deliveryDay', 'quantity', 'unitPrice', 'amount']
+  expect(headerOrder()).toEqual(ordered)
+  await button('导出全部').trigger('click')
+  await flushPromises()
+  expect(mocks.exportReport.mock.lastCall[0].columns).toEqual(ordered)
+})
+
 it('previews insertion while held and commits its order only on release for results, export, print, queries and schemes', async () => {
   await start()
   mockHeaderGeometry()
