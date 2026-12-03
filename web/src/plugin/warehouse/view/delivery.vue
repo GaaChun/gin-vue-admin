@@ -178,13 +178,13 @@
       </footer>
     </div>
     <DeliveryMaterialPicker v-model="pickerOpen" :materials="materials" :categories="categoryTree" :loading="rowsLoading || optionsLoading" @confirm="appendMaterials" />
-    <el-dialog v-model="reReviewDialog.open" title="复审确认" width="480px" :close-on-click-modal="false" :close-on-press-escape="!actionLoading && !batchLoading" :show-close="!actionLoading && !batchLoading">
+    <el-dialog v-model="reReviewDialog.open" title="复审确认" width="min(480px, 95vw)" :close-on-click-modal="false" :close-on-press-escape="!actionLoading && !batchLoading" :show-close="!actionLoading && !batchLoading">
       <p>是否确定复审所选单据？</p>
       <p>已选中{{ reReviewDialog.targets.length }}条数据</p>
       <el-form label-position="top"><el-form-item :label="reReviewDialog.batch ? '复审备注：' : '复审意见：'"><el-input v-model="reReviewDialog.opinion" type="textarea" :rows="3" placeholder="选填" :disabled="actionLoading || !!batchLoading" /></el-form-item></el-form>
       <template #footer><el-button :disabled="actionLoading || !!batchLoading" @click="reReviewDialog.open = false">取消</el-button><el-button type="primary" :loading="actionLoading || batchLoading === 'reReview'" @click="confirmReReview">确定复审</el-button></template>
     </el-dialog>
-    <el-dialog v-model="quickMaterialDialogOpen" title="新建物料并添加到送货单" width="480px" :close-on-click-modal="false">
+    <el-dialog v-model="quickMaterialDialogOpen" title="新建物料并添加到送货单" width="min(480px, 95vw)" :close-on-click-modal="false">
       <el-form label-width="90px" @submit.prevent="createQuickMaterial">
         <el-form-item label="物料名称" required><el-input v-model="quickMaterialForm.name" maxlength="200" @input="suggestQuickMaterialMnemonic" /></el-form-item>
         <el-form-item label="物料编号" required><el-input v-model="quickMaterialForm.code" maxlength="64" /></el-form-item>
@@ -200,7 +200,7 @@
         <el-button type="primary" :loading="quickMaterialSaving" @click="createQuickMaterial">创建并添加</el-button>
       </template>
     </el-dialog>
-    <el-dialog v-model="closePromptOpen" title="当前送货单尚未保存" width="460px" append-to-body :close-on-click-modal="false" :close-on-press-escape="!closePromptSaving" :show-close="!closePromptSaving" :before-close="() => finishClosePrompt(false)">
+    <el-dialog v-model="closePromptOpen" title="当前送货单尚未保存" width="min(460px, 95vw)" append-to-body :close-on-click-modal="false" :close-on-press-escape="!closePromptSaving" :show-close="!closePromptSaving" :before-close="() => finishClosePrompt(false)">
       <p>送货单{{ note.number || reservation.number ? `“${note.number || reservation.number}”` : '' }}的修改尚未保存，是否确认关闭标签页？</p>
       <p class="editor-hint">“保存”将保存单据后关闭；“取消”保留标签页；“确定”不保存并关闭。</p>
       <template #footer>
@@ -1613,4 +1613,19 @@ watch(() => [route.query.whDelivery, route.query.whId, route.query.whNew, route.
  .delivery-row-actions { display: flex; justify-content: flex-end; align-items: center; gap: 6px; white-space: nowrap; }
  .delivery-row-actions :deep(.el-button + .el-button) { margin-left: 0; }
  .delivery-editor > .el-alert { margin-bottom: 12px; }
+@media (max-width: 767px) {
+  .delivery-list-page { height: auto; min-height: 0; }
+  .delivery-list-panel { min-width: 0; }
+  .delivery-list-table { flex: none; height: 55vh; }
+  .delivery-filters :deep(.el-form-item), .editor-header :deep(.el-form-item) { display: flex; width: 100%; margin-right: 0; }
+  .delivery-filters :deep(.el-form-item__content), .editor-header :deep(.el-form-item__content) { min-width: 0; flex: 1; }
+  .delivery-filters :deep(.delivery-date-range), .brand-select, .status-select { width: 100%; max-width: 100%; }
+  .delivery-detail-page { height: auto; min-height: 0; overflow: visible; }
+  .delivery-detail-heading, .delivery-detail-footer { flex-wrap: wrap; }
+  .delivery-detail-heading-actions { flex-wrap: wrap; }
+  .delivery-detail-scroll { overflow: visible; padding-inline: 0; }
+  .editor-tools { position: static; }
+  .delivery-detail-actions { justify-content: flex-start; }
+  .delivery-detail-footer { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+}
 </style>
