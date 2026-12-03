@@ -4,6 +4,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import Delivery from './delivery.vue'
 import { fmtTitle } from '@/utils/fmtRouterTitle'
+import { DISPLAY_SETTING_KEY } from '../delivery-display'
 
 const mocks = vi.hoisted(() => ({
   request: vi.fn(),
@@ -1652,4 +1653,39 @@ it('selects a delivery through the mobile card for the existing batch action', a
   await wrapper.get('[data-action="review-selected"]').trigger('click')
   await flushPromises()
   expect(mocks.request).toHaveBeenCalledWith({ url: '/warehouse/delivery/review', method: 'post', data: { id: 21, version: 3 } })
+})
+
+it('edits and reorders mobile detail cards using the shared delivery rows', async () => {
+  const state = await mountEditableDelivery()
+  const [first, second] = state.rows
+  const cards = wrapper.findAll('.delivery-mobile-detail-card')
+  expect(cards).toHaveLength(2)
+  expect(cards[0].findAll('el-select')).toHaveLength(2)
+  expect(cards[0].findAll('el-input').length).toBeGreaterThanOrEqual(4)
+  state.inputNumber(first, 'quantity', '3')
+  state.inputNumber(first, 'amount', '10')
+  expect(first.unitPrice).toBe('3.3333')
+  expect(state.validatedDetails()[0].amount).toBe('10')
+  state.detailSelectionChanged([first])
+  await flushPromises()
+  expect(wrapper.find('.delivery-mobile-detail-select input').element.checked).toBe(true)
+  await wrapper.findAll('.delivery-mobile-detail-card')[0].findAll('.delivery-mobile-detail-actions el-button')[1].trigger('click')
+  expect(state.rows.map(row => row.id)).toEqual([second.id, first.id])
+  expect(state.selectedDetailRows[0].rowKey).toBe(first.rowKey)
+  await wrapper.findAll('.delivery-mobile-detail-card')[1].findAll('.delivery-mobile-detail-actions el-button')[2].trigger('click')
+  expect(state.rows.map(row => row.id)).toEqual([second.id])
+  expect(state.selectedDetailRows).toHaveLength(0)
+})
+
+it('honors mobile detail display settings and renders reviewed rows without edit controls', async () => {
+  const state = await mountEditableDelivery('reviewed')
+  mocks.userStore.userInfo.originSetting[DISPLAY_SETTING_KEY] = { detail: { columns: ['amount', 'materialCode', 'remark'] } }
+  await flushPromises()
+  const card = wrapper.find('.delivery-mobile-detail-card')
+  expect(card.findAll('.delivery-mobile-detail-field > label').map(label => label.text())).toEqual(state.orderedDetailColumns.map(column => column.label))
+  expect(card.findAll('.delivery-mobile-detail-field')).toHaveLength(state.orderedDetailColumns.length)
+  expect(card.find('el-input').exists()).toBe(false)
+  expect(card.find('el-select').exists()).toBe(false)
+  expect(card.find('.delivery-mobile-detail-actions').exists()).toBe(false)
+  expect(card.find('.delivery-mobile-detail-select').exists()).toBe(false)
 })

@@ -177,6 +177,45 @@
           </el-table-column>
           <el-table-column v-if="!readonly" label="操作" width="80" fixed="right" align="right"><template #default="{ row }"><el-button link type="danger" :disabled="!canEdit" @click="removeRow(row)">移除</el-button></template></el-table-column>
         </el-table>
+        <div class="delivery-mobile-details">
+          <article v-for="(row, index) in displayRows" :key="row.rowKey" class="delivery-mobile-detail-card" :class="{ 'is-selected': selectedDetailRows.some(item => item.rowKey === row.rowKey) }">
+            <div class="delivery-mobile-detail-heading">
+              <strong>明细 {{ index + 1 }}</strong>
+              <label v-if="!readonly" class="delivery-mobile-detail-select"><input type="checkbox" :checked="selectedDetailRows.some(item => item.rowKey === row.rowKey)" :disabled="!canEdit" @change="detailTable?.toggleRowSelection(row, $event.target.checked)">选择明细</label>
+            </div>
+            <div v-for="column in orderedDetailColumns" :key="column.key" class="delivery-mobile-detail-field">
+              <label :for="`${row.rowKey}-${column.key}`">{{ column.label }}</label>
+              <template v-if="!readonly && column.key === 'materialCode'">
+                <el-select :id="`${row.rowKey}-${column.key}`" :model-value="row.materialId" filterable default-first-option automatic-dropdown :filter-method="value => row.keyword = value" :loading="row.loading || optionsLoading" :disabled="!canEdit" placeholder="选择物料" @focus="loadOptions" @change="value => selectMaterial(row, value)" @visible-change="open => row.materialOpen = open">
+                  <el-option v-if="row.materialId && !inlineMaterials(row).some(item => idOf(item) === row.materialId)" :value="row.materialId" :label="row.materialCode" disabled />
+                  <el-option v-for="material in inlineMaterials(row)" :key="idOf(material)" :value="idOf(material)" :label="material.code"><div class="delivery-option-main"><span>{{ material.name }}</span><small>{{ material.code }}</small></div><small class="option-spec">{{ material.specification }}</small></el-option>
+                </el-select>
+                <div v-if="row.errors.materialId" class="cell-error">{{ row.errors.materialId }}</div>
+              </template>
+              <template v-else-if="!readonly && column.key === 'unitName'">
+                <el-select :id="`${row.rowKey}-${column.key}`" :model-value="row.materialUnitId" :disabled="!canEdit || !row.materialId || row.loading" @change="value => selectUnit(row, value)" @visible-change="open => open ? loadRowUnits(row) : row.unitOpen = false">
+                  <el-option v-for="binding in row.units" :key="idOf(binding)" :value="idOf(binding)" :label="bindingLabel(binding)" :disabled="!binding.enabled" />
+                </el-select>
+                <div v-if="row.errors.materialUnitId" class="cell-error">{{ row.errors.materialUnitId }}</div>
+              </template>
+              <template v-else-if="!readonly && ['quantity', 'unitPrice', 'amount'].includes(column.key)">
+                <el-input :id="`${row.rowKey}-${column.key}`" :model-value="row[column.key]" :disabled="!canEdit" inputmode="decimal" @update:model-value="value => inputNumber(row, column.key, value)" @blur="commitNumber(row, column.key)" @compositionstart="row.composing = true" @compositionend="row.composing = false" />
+                <div v-if="row.errors[column.key]" class="cell-error">{{ row.errors[column.key] }}</div>
+              </template>
+              <template v-else-if="!readonly && column.key === 'remark'">
+                <el-input :id="`${row.rowKey}-${column.key}`" v-model="row.remark" :disabled="!canEdit" />
+                <div v-if="row.errors.remark" class="cell-error">{{ row.errors.remark }}</div>
+              </template>
+              <span v-else>{{ (column.key === 'amount' ? rowAmount(row) : row[column.key]) || '—' }}</span>
+            </div>
+            <div v-if="!readonly" class="delivery-mobile-detail-actions">
+              <el-button :disabled="!canEdit || index === 0" @click="moveDetailRow(row, -1)">上移</el-button>
+              <el-button :disabled="!canEdit || index === displayRows.length - 1" @click="moveDetailRow(row, 1)">下移</el-button>
+              <el-button type="danger" :disabled="!canEdit" @click="removeRow(row)">移除</el-button>
+            </div>
+          </article>
+          <p v-if="orderedDetailColumns.some(column => column.key === 'amount')">合计：{{ tableSummary({ columns: [{}, { property: 'amount' }] })[1] }}</p>
+        </div>
         <p class="editor-hint">单击明细单元格进入编辑，鼠标悬停虚线提示；点击行外结束编辑。Enter / Tab 前进，Shift+Enter / Shift+Tab 返回；拖动明细序号可预览插入位置，松开确认顺序，Esc 取消。金额按行四舍五入至2位小数后实时合计，修改金额会反算单价。移除仅在保存后生效。</p>
         
       </div>
@@ -1130,6 +1169,14 @@ function dropRow(target, position = 'before') {
   detailTable.value?.clearSort?.()
   rows.value = ordered
 }
+function moveDetailRow(row, direction) {
+  if (!canEdit.value) return
+  const index = displayRows.value.findIndex(item => item.rowKey === row.rowKey)
+  const target = index < 0 ? undefined : displayRows.value[index + direction]
+  if (!target) return
+  draggedRowKey.value = row.rowKey
+  dropRow(target, direction < 0 ? 'before' : 'after')
+}
 function handleEditorPointerDown(event) {
   if (!activeRowKey.value) return
   if (event.target?.closest?.('.delivery-editing-row, .editable-cell, .el-select-dropdown, .el-autocomplete-suggestion, .delivery-detail-footer, .editor-tools')) return
@@ -1591,6 +1638,7 @@ watch(() => [route.query.whDelivery, route.query.whId, route.query.whNew, route.
 .delivery-list-panel > .gva-btn-list, .delivery-list-panel > .gva-pagination { flex: 0 0 auto; }
 .delivery-list-table { flex: 1; min-height: 0; }
 .delivery-mobile-list, .delivery-mobile-pagination { display: none; }
+.delivery-mobile-details { display: none; }
 .delivery-status { font-size: 16px; }
 .delivery-page :deep(.el-table) { font-size: 14px; }
 .delivery-filters :deep(.delivery-date-range) { width: 270px; }
@@ -1660,6 +1708,19 @@ watch(() => [route.query.whDelivery, route.query.whId, route.query.whNew, route.
   .delivery-detail-heading, .delivery-detail-footer { flex-wrap: wrap; }
   .delivery-detail-heading-actions { flex-wrap: wrap; }
   .delivery-detail-scroll { overflow: visible; padding-inline: 0; }
+  .detail-table, .detail-drag-preview, .delivery-mobile-details + .editor-hint { display: none; }
+  .delivery-mobile-details { display: grid; gap: 12px; }
+  .delivery-mobile-detail-card { padding: 16px; border: 1px solid var(--el-border-color); border-radius: 8px; min-width: 0; }
+  .delivery-mobile-detail-card.is-selected { border-color: var(--el-color-primary); background: var(--el-color-primary-light-9); }
+  .delivery-mobile-detail-heading, .delivery-mobile-detail-select, .delivery-mobile-detail-actions { display: flex; align-items: center; gap: 8px; }
+  .delivery-mobile-detail-heading { justify-content: space-between; }
+  .delivery-mobile-detail-select { min-height: 44px; }
+  .delivery-mobile-detail-select input { width: 20px; height: 20px; }
+  .delivery-mobile-detail-field { display: grid; gap: 4px; margin-top: 12px; min-width: 0; overflow-wrap: anywhere; }
+  .delivery-mobile-detail-field > label { color: var(--el-text-color-secondary); }
+  .delivery-mobile-detail-field :deep(.el-input__wrapper), .delivery-mobile-detail-field :deep(.el-select__wrapper) { min-height: 44px; }
+  .delivery-mobile-detail-actions { flex-wrap: wrap; margin-top: 12px; }
+  .delivery-mobile-detail-actions :deep(.el-button) { min-height: 44px; margin-left: 0; }
   .editor-tools { position: static; }
   .delivery-detail-actions { justify-content: flex-start; }
   .delivery-detail-footer { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
