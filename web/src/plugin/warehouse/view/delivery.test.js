@@ -1628,3 +1628,28 @@ it('requests 50 rows by default and restores all customer candidates when the se
   expect(state.filteredBrands).toHaveLength(2)
   expect(state.statusType('draft')).toBe('danger')
 })
+
+it('selects a delivery through the mobile card for the existing batch action', async () => {
+  mocks.routeQuery = {}
+  mocks.currentRoute.value = { name: 'warehouseDelivery', query: mocks.routeQuery }
+  mocks.allOptions.mockResolvedValue([])
+  const row = { id: 21, version: 3, number: 'SK21', status: 'draft' }
+  mocks.request.mockImplementation(async ({ url }) => {
+    if (url.endsWith('/list')) return { list: [row], total: 1 }
+    if (url.endsWith('/review')) return {}
+    throw new Error(`Unexpected request: ${url}`)
+  })
+  wrapper = mount(Delivery, { global: { stubs: {
+    'el-table': {
+      props: ['data'], emits: ['selection-change'],
+      methods: { toggleRowSelection(item, checked) { this.$emit('selection-change', checked ? [item] : []) } },
+      template: '<div><slot /></div>'
+    },
+    'el-table-column': { template: '<div />' }
+  } } })
+  await flushPromises()
+  await wrapper.get('.delivery-mobile-select input').setValue(true)
+  await wrapper.get('[data-action="review-selected"]').trigger('click')
+  await flushPromises()
+  expect(mocks.request).toHaveBeenCalledWith({ url: '/warehouse/delivery/review', method: 'post', data: { id: 21, version: 3 } })
+})

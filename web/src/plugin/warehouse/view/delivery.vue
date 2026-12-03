@@ -68,7 +68,32 @@
           </div>
         </template></el-table-column>
       </el-table>
-      <div class="gva-pagination"><el-pagination v-model:current-page="page" v-model:page-size="pageSize" :page-sizes="[20, 50, 100]" :total="total" layout="total, sizes, prev, pager, next, jumper" @current-change="loadList" @size-change="search" /></div>
+      <div v-loading="listLoading" class="delivery-mobile-list">
+        <p v-if="!listLoading && !notes.length && !listError" class="delivery-mobile-empty">没有匹配的送货单，请调整筛选条件。</p>
+        <article v-for="row in notes" :key="idOf(row)" class="delivery-mobile-card">
+          <label class="delivery-mobile-select">
+            <input type="checkbox" :checked="selectedNotes.some(item => idOf(item) === idOf(row))" :disabled="!selectableNote(row)" @change="listTable?.toggleRowSelection(row, $event.target.checked)">
+            <span>选择送货单</span>
+          </label>
+          <dl>
+            <div v-for="column in orderedDisplayColumns" :key="column.key">
+              <dt>{{ column.label }}</dt>
+              <dd>
+                <el-tag v-if="column.key === 'status'" :type="statusType(row.status)">{{ statusLabel(row.status) }}</el-tag>
+                <template v-else-if="column.key === 'deliveredAt'">{{ displayDate(row.deliveredAt) }}</template>
+                <template v-else-if="column.key === 'createdAt'">{{ displayTime(row.CreatedAt ?? row.createdAt) }}</template>
+                <template v-else-if="column.key === 'updatedAt'">{{ displayTime(row.updatedAt ?? row.UpdatedAt) }}</template>
+                <template v-else-if="column.key === 'reviewedAt'">{{ displayTime(row.reviewedAt) }}</template>
+                <template v-else-if="['createdByNameSnapshot', 'updatedByName', 'reviewedByNameSnapshot'].includes(column.key)">{{ listUserName(row, column.key) }}</template>
+                <template v-else>{{ row[column.key] ?? '—' }}</template>
+              </dd>
+            </div>
+          </dl>
+          <el-button type="primary" :disabled="editorLoading || actionLoading" @click="openExisting(row)">查看送货单</el-button>
+        </article>
+      </div>
+      <div class="gva-pagination delivery-desktop-pagination"><el-pagination v-model:current-page="page" v-model:page-size="pageSize" :page-sizes="[20, 50, 100]" :total="total" layout="total, sizes, prev, pager, next, jumper" @current-change="loadList" @size-change="search" /></div>
+      <div class="gva-pagination delivery-mobile-pagination"><span>共 {{ total }} 条</span><el-pagination v-model:current-page="page" :page-size="pageSize" :total="total" :pager-count="3" layout="prev, pager, next" @current-change="loadList" /></div>
     </div>
     
 
@@ -1565,6 +1590,7 @@ watch(() => [route.query.whDelivery, route.query.whId, route.query.whNew, route.
 .delivery-list-panel { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .delivery-list-panel > .gva-btn-list, .delivery-list-panel > .gva-pagination { flex: 0 0 auto; }
 .delivery-list-table { flex: 1; min-height: 0; }
+.delivery-mobile-list, .delivery-mobile-pagination { display: none; }
 .delivery-status { font-size: 16px; }
 .delivery-page :deep(.el-table) { font-size: 14px; }
 .delivery-filters :deep(.delivery-date-range) { width: 270px; }
@@ -1616,7 +1642,17 @@ watch(() => [route.query.whDelivery, route.query.whId, route.query.whNew, route.
 @media (max-width: 767px) {
   .delivery-list-page { height: auto; min-height: 0; }
   .delivery-list-panel { min-width: 0; }
-  .delivery-list-table { flex: none; height: 55vh; }
+  .delivery-list-table, .delivery-desktop-pagination { display: none; }
+  .delivery-mobile-list { display: grid; gap: 12px; }
+  .delivery-mobile-card { padding: 16px; border: 1px solid var(--el-border-color); border-radius: 8px; }
+  .delivery-mobile-card dl { display: grid; gap: 8px; margin: 12px 0; }
+  .delivery-mobile-card dl > div { display: flex; gap: 12px; justify-content: space-between; }
+  .delivery-mobile-card dt { color: var(--el-text-color-secondary); flex: none; }
+  .delivery-mobile-card dd { margin: 0; overflow-wrap: anywhere; text-align: right; }
+  .delivery-mobile-card :deep(.el-button) { min-height: 44px; }
+  .delivery-mobile-select { min-height: 44px; display: flex; align-items: center; gap: 8px; }
+  .delivery-mobile-select input { width: 20px; height: 20px; }
+  .delivery-mobile-pagination { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
   .delivery-filters :deep(.el-form-item), .editor-header :deep(.el-form-item) { display: flex; width: 100%; margin-right: 0; }
   .delivery-filters :deep(.el-form-item__content), .editor-header :deep(.el-form-item__content) { min-width: 0; flex: 1; }
   .delivery-filters :deep(.delivery-date-range), .brand-select, .status-select { width: 100%; max-width: 100%; }
