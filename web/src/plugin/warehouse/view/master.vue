@@ -30,12 +30,20 @@
         <div class="gva-btn-list master-actions">
           <el-button v-if="isMaterial && !treeVisible" class="desktop-only" @click="treeVisible = true">展开类别</el-button>
           <el-button type="primary" :disabled="loading" @click="openEditor()">新建{{ title }}</el-button>
+          <el-button class="desktop-only" :loading="fileBusy" @click="runFileAction('template')">下载模板</el-button>
+          <el-upload class="desktop-only" accept=".xlsx" :show-file-list="false" :before-upload="beforeImport" :http-request="handleImport" :disabled="fileBusy">
+            <el-button :loading="fileBusy">导入 Excel</el-button>
+          </el-upload>
+          <el-button class="desktop-only" :loading="fileBusy" @click="runFileAction('export')">导出筛选全部</el-button>
+          <el-button :loading="loading" @click="load">刷新</el-button>
+          <el-button class="mobile-only" :aria-expanded="moreActionsVisible" aria-controls="master-mobile-file-actions" @click="moreActionsVisible = !moreActionsVisible">更多操作</el-button>
+        </div>
+        <div v-show="moreActionsVisible" id="master-mobile-file-actions" class="master-file-actions mobile-only">
           <el-button :loading="fileBusy" @click="runFileAction('template')">下载模板</el-button>
           <el-upload accept=".xlsx" :show-file-list="false" :before-upload="beforeImport" :http-request="handleImport" :disabled="fileBusy">
             <el-button :loading="fileBusy">导入 Excel</el-button>
           </el-upload>
           <el-button :loading="fileBusy" @click="runFileAction('export')">导出筛选全部</el-button>
-          <el-button :loading="loading" @click="load">刷新</el-button>
         </div>
         <div v-if="isMaterial && search.categoryId" class="filter-hint">当前类别：{{ categoryPath(search.categoryId) }}（含全部后代）</div>
         <div v-if="isCategory" class="filter-hint">树表按顶级分支分页；搜索保留匹配节点的上级路径。</div>
@@ -240,6 +248,7 @@ const detailLoading = ref(false)
 const saving = ref(false)
 const uploading = ref(false)
 const fileBusy = ref(false)
+const moreActionsVisible = ref(false)
 const errors = ref({})
 const saveError = ref('')
 const conflictVersion = ref(null)
@@ -753,6 +762,8 @@ onUnmounted(invalidateSession)
   .mobile-only { display: block; }
   .master-search :deep(.el-form-item) { display: flex; margin-right: 0; }
   .master-search :deep(.el-form-item__content), .master-search :deep(.el-input), .brand-select { width: 100%; }
+  .master-file-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .master-file-actions :deep(.el-button) { min-height: 44px; margin-left: 0; }
   .master-actions :deep(.el-button), .master-card-actions :deep(.el-button), .master-mobile-pagination :deep(.el-button), .add-unit { min-height: 44px; }
   .master-card { border: 1px solid var(--el-border-color); border-radius: 8px; padding: 12px; margin-bottom: 12px; overflow-wrap: anywhere; }
   .master-card h3 { font-size: 18px; margin: 0 0 8px; }
