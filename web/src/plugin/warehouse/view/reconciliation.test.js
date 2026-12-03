@@ -69,7 +69,7 @@ const Table = {
   template: '<div class="table-stub" @click="sortHeader"><table><thead><tr><slot /></tr></thead></table><div v-if="showSummary" class="table-summary">{{ summaryMethod({ columns: [{}, { property: "deliveryDay" }, { property: "amount" }, { property: "quantity" }, { property: "unitPrice" }] }).join("|") }}</div></div>'
 }
 const stubs = {
-  'el-button': { props: ['disabled', 'icon'], template: '<button :disabled="disabled"><slot /></button>' },
+  'el-button': { props: ['disabled', 'icon'], template: '<button type="button" :disabled="disabled"><slot /></button>' },
   'el-form': { template: '<form><slot /></form>' },
   'el-form-item': { props: ['label'], template: '<div><label>{{ label }}</label><slot /></div>' },
   'el-select': Select,

@@ -48,7 +48,7 @@
         -->
         <el-form label-position="left" @submit.prevent="search">
           <div class="report-filter-layout">
-            <el-button v-if="collapsed" text circle aria-label="展开报表方案操作面板" title="展开报表方案操作面板" :icon="Expand" class="report-panel-expand" @click="collapsed = false" />
+            <el-button v-if="collapsed" text circle aria-label="展开报表方案操作面板" title="展开报表方案操作面板" :icon="Expand" class="report-panel-expand" @click="collapsed = false"><span class="report-panel-expand-label">列与方案</span></el-button>
             <div class="report-filters">
             <template v-for="group in reportFilterGroups" :key="group.key">
               <el-form-item v-for="field in group.fields" v-show="group.key === 'basic' || moreReportFiltersOpen" :key="field.key" :label="field.label">
@@ -106,6 +106,7 @@
           
             </div>
         </div>
+        <p class="report-scroll-hint">表格可左右滑动查看更多列</p>
         <el-table
           ref="resultTable"
           v-loading="loading"
@@ -154,8 +155,8 @@
       </div>
       </Teleport>
     </main>
-    <el-dialog v-model="statementDialog" title="导出客户对账表" width="520px" :close-on-click-modal="!statementExporting" :close-on-press-escape="!statementExporting" :show-close="!statementExporting" destroy-on-close>
-      <el-form label-width="90px" @submit.prevent="downloadCustomerStatement">
+    <el-dialog v-model="statementDialog" title="导出客户对账表" width="min(520px, calc(100vw - 32px))" :close-on-click-modal="!statementExporting" :close-on-press-escape="!statementExporting" :show-close="!statementExporting" destroy-on-close>
+      <el-form class="report-dialog-form" label-width="90px" @submit.prevent="downloadCustomerStatement">
         <el-form-item label="客户" required>
           <el-select v-model="statementForm.brandId" filterable placeholder="请选择一位客户" style="width: 100%">
             <el-option v-for="item in options.brands" :key="item.id" :value="item.id" :label="item.name"><span>{{ item.name }}</span><small class="scheme-scope">{{ item.code }}</small></el-option>
@@ -183,8 +184,8 @@
       </el-form>
       <template #footer><el-button :disabled="statementExporting" @click="statementDialog = false">取消</el-button><el-button type="primary" :loading="statementExporting" @click="downloadCustomerStatement">确定导出</el-button></template>
     </el-dialog>
-    <el-dialog v-model="schemeDialog" :title="schemeMode === 'edit' ? '编辑方案（保存当前有序列）' : '另存当前列为方案'" width="480px" destroy-on-close>
-      <el-form label-width="80px" @submit.prevent="saveScheme">
+    <el-dialog v-model="schemeDialog" :title="schemeMode === 'edit' ? '编辑方案（保存当前有序列）' : '另存当前列为方案'" width="min(480px, calc(100vw - 32px))" destroy-on-close>
+      <el-form class="report-dialog-form" label-width="80px" @submit.prevent="saveScheme">
         <el-form-item label="方案名称"><el-input v-model="schemeForm.name" maxlength="100" show-word-limit /></el-form-item>
         <el-form-item label="范围"><el-radio-group v-model="schemeForm.scope"><el-radio label="personal">个人</el-radio><el-radio label="shared" :disabled="!permissions.shared">共享</el-radio></el-radio-group></el-form-item>
         <el-form-item label="保存列">{{ columns.map(columnLabel).join('、') || '尚未选择列' }}</el-form-item>
@@ -773,6 +774,7 @@ onBeforeUnmount(() => {
 .heading-actions { flex-wrap: wrap; justify-content: flex-end; }
 .report-filter-layout { display: flex; align-items: flex-start; gap: 8px; }
 .report-panel-expand { flex-shrink: 0; margin-top: 22px; }
+.report-panel-expand-label { display: none; }
 .report-filters { display: grid; flex: 1; min-width: 0; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 12px; }
 .report-filters :deep(.el-form-item) { margin-bottom: 12px; min-width: 0; }
 .report-filters :deep(.el-date-editor), .report-filters :deep(.el-select), .report-filters :deep(.el-input) { width: 100%; }
@@ -786,6 +788,7 @@ onBeforeUnmount(() => {
 .report-table { flex: 1; min-height: 430px; contain: size; }
 .report-search, .results-heading, .results-footer, .result-alert { flex-shrink: 0; }
 .report-results > .report-hint { max-height: 60px; overflow: auto; flex-shrink: 0; }
+.report-scroll-hint { display: none; }
 .result-actions { display: flex; align-items: center; gap: 12px; }
 .result-alert { margin-bottom: 14px; }
 .results-heading { margin-bottom: 14px; }
@@ -816,6 +819,20 @@ onBeforeUnmount(() => {
   .report-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 680px) {
+  .warehouse-reconciliation, .report-sidebar, .report-main, .report-search, .report-results { min-width: 0; box-sizing: border-box; }
+  .report-filter-layout { flex-direction: column; }
+  .report-panel-expand { width: auto; height: 40px; padding: 8px 12px; margin-top: 0; border-radius: var(--el-border-radius-base); }
+  .report-panel-expand-label { display: inline; }
+  .report-filters { width: 100%; }
+  .filter-actions > div { flex-wrap: wrap; }
+  .filter-actions :deep(.el-button + .el-button) { margin-left: 0; }
+  .column-picker :deep(.el-checkbox) { height: auto; min-height: 40px; }
+  .scheme-toolbar :deep(.el-button), .filter-actions :deep(.el-button) { min-height: 40px; }
+  .report-scroll-hint { display: block; margin: 0 0 8px; color: var(--el-text-color-secondary); font-size: 12px; }
+  .results-footer { min-width: 0; overflow-x: auto; }
+  .report-dialog-form :deep(.el-form-item) { flex-direction: column; align-items: stretch; }
+  .report-dialog-form :deep(.el-form-item__label) { width: 100% !important; height: auto; justify-content: flex-start; padding: 0 0 4px; line-height: 20px; }
+  .report-dialog-form :deep(.el-form-item__content) { min-width: 0; margin-left: 0 !important; overflow-wrap: anywhere; }
   .report-filters { grid-template-columns: minmax(0, 1fr); }
   .report-filters :deep(.el-form-item) { flex-direction: column; align-items: stretch; }
   .report-filters :deep(.el-form-item__label) { width: 100% !important; height: auto; justify-content: flex-start; padding: 0 0 4px; line-height: 20px; }
