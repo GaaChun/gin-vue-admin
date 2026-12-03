@@ -238,7 +238,8 @@ func TestCustomerStatementAmountModesRoundLinesBeforeSumming(t *testing.T) {
 		{"below half", []string{"10.4"}, "10", "10.4", "10"},
 		{"exact half", []string{"10.5"}, "10.5", "10.5", "10.5"},
 		{"below threshold", []string{"10.79"}, "10.5", "10.79", "10.5"},
-		{"exact threshold", []string{"10.8"}, "10.5", "10.8", "11"},
+		{"exact threshold", []string{"10.8"}, "10.5", "10.8", "10.5"},
+		{"above threshold", []string{"10.81"}, "10.5", "10.81", "11"},
 		{"below next whole", []string{"10.99"}, "10.5", "10.99", "11"},
 		{"round each line not aggregate", []string{"10.4", "10.99"}, "20.5", "21.39", "21"},
 	} {
