@@ -7,6 +7,7 @@
         (device === 'mobile' && config.side_mode == 'combination') ||
         (device === 'mobile' && config.side_mode == 'sidebar')
       "
+      @select="$emit('select')"
     />
     <head-mode v-if="config.side_mode === 'head' && device !== 'mobile'" />
     <combination-mode
@@ -24,6 +25,8 @@
   import HeadMode from './headMode.vue'
   import CombinationMode from './combinationMode.vue'
   import SidebarMode from './sidebarMode.vue'
+
+  defineEmits(['select'])
 
   defineProps({
     mode: {

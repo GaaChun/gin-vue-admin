@@ -10,25 +10,35 @@
       class="!absolute !inset-0 !pointer-events-none"
       :content="userStore.userInfo.nickName"
     />
-    <gva-header />
-    <div class="flex flex-row w-full gva-container pt-16 box-border !h-full">
+    <gva-header @open-menu="menuOpen = true" />
+    <div class="flex flex-row w-full gva-container pt-16 box-border !h-full shell-container" :class="{ 'shell-container--mobile': device === 'mobile' }">
       <gva-aside
         v-if="
-          config.side_mode === 'normal' ||
-          config.side_mode === 'sidebar' ||
-          (device === 'mobile' && config.side_mode == 'head') ||
-          (device === 'mobile' && config.side_mode == 'combination')
+          device !== 'mobile' && (config.side_mode === 'normal' ||
+          config.side_mode === 'sidebar')
         "
       />
       <gva-aside
         v-if="config.side_mode === 'combination' && device !== 'mobile'"
         mode="normal"
       />
+      <el-drawer
+        v-if="device === 'mobile'"
+        v-model="menuOpen"
+        title="导航菜单"
+        direction="ltr"
+        size="min(85vw, 320px)"
+        append-to-body
+        @closed="restoreMenuFocus"
+      >
+        <header-tools />
+        <gva-aside class="mobile-navigation" @select="menuOpen = false" />
+      </el-drawer>
       <div class="flex-1 w-0 h-full">
-        <gva-tabs v-if="config.showTabs" :key="cacheOwner" />
+        <gva-tabs v-if="config.showTabs" v-show="device !== 'mobile'" :key="cacheOwner" />
         <div
-          class="overflow-auto px-2"
-          :class="config.showTabs ? 'gva-container2' : 'gva-container pt-1'"
+          class="overflow-auto px-2 shell-content"
+          :class="config.showTabs && device !== 'mobile' ? 'gva-container2' : 'gva-container pt-1'"
         >
           <router-view v-if="reloadFlag" v-slot="{ Component, route }">
             <div
@@ -55,6 +65,7 @@
 <script setup>
   import GvaAside from '@/view/layout/aside/index.vue'
   import GvaHeader from '@/view/layout/header/index.vue'
+  import HeaderTools from '@/view/layout/header/tools.vue'
   import useResponsive from '@/hooks/responsive'
   import GvaTabs from './tabs/index.vue'
   import BottomInfo from '@/components/bottomInfo/bottomInfo.vue'
@@ -76,6 +87,13 @@
   })
 
   useResponsive(true)
+  const menuOpen = ref(false)
+  const restoreMenuFocus = () => {
+    document.getElementById('mobile-menu-trigger')?.focus()
+  }
+  watch(device, value => {
+    if (value !== 'mobile') menuOpen.value = false
+  })
   const font = reactive({
     color: 'rgba(0, 0, 0, .15)'
   })
@@ -139,4 +157,17 @@
   }
 </script>
 
-<style lang="scss"></style>
+<style scoped lang="scss">
+  .shell-container--mobile {
+    padding-top: calc(4rem + env(safe-area-inset-top));
+  }
+
+  .shell-container--mobile .shell-content {
+    height: 100%;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .mobile-navigation {
+    height: calc(100% - 52px);
+  }
+</style>

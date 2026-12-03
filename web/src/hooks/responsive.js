@@ -10,7 +10,7 @@ const WIDTH = 992
 
 function queryDevice() {
   const rect = document.body.getBoundingClientRect()
-  return rect.width - 1 < WIDTH
+  return rect.width < WIDTH
 }
 
 export default function useResponsive(immediate) {
@@ -24,7 +24,7 @@ export default function useResponsive(immediate) {
   }
   const debounceFn = useDebounceFn(resizeHandler, 100)
   onMounted(() => {
-    if (immediate) debounceFn()
+    if (immediate) resizeHandler()
   })
   onBeforeMount(() => {
     addEventListen(window, 'resize', debounceFn)
