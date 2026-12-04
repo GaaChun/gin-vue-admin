@@ -1,7 +1,10 @@
 <template>
   <div class="delivery-page py-2" :class="{ 'delivery-list-page': !detailRoute }">
-    <div v-show="!detailRoute" class="delivery-list-filters">
-      <el-form inline class="delivery-filters" @submit.prevent="search">
+    <button v-if="!detailRoute" type="button" class="delivery-mobile-filter-toggle" :aria-expanded="mobileListFiltersOpen" aria-controls="delivery-list-filters" @click="mobileListFiltersOpen = !mobileListFiltersOpen">
+      {{ mobileListFiltersOpen ? '收起筛选' : '筛选送货单' }}
+    </button>
+    <div v-show="!detailRoute" id="delivery-list-filters" class="delivery-list-filters" :class="{ 'is-open': mobileListFiltersOpen }">
+      <el-form inline class="delivery-filters" @submit.prevent="applyListFilters">
         <template v-for="group in filterGroups" :key="group.key">
           <div v-show="group.key === 'basic' || moreFiltersOpen" :data-filter-group="group.key">
             <el-form-item v-for="field in group.fields" :key="field.key" :label="field.label" :data-filter-key="field.key">
@@ -18,7 +21,7 @@
           </div>
         </template>
         <el-form-item>
-          <el-button type="primary" @click="search">查询</el-button><el-button @click="resetSearch">重置</el-button>
+          <el-button type="primary" @click="applyListFilters">查询</el-button><el-button @click="resetSearch">重置</el-button>
           <el-button v-if="displaySettings.filters.more.length" link type="primary" @click="moreFiltersOpen = !moreFiltersOpen">{{ moreFiltersOpen ? '收起更多条件' : '更多条件' }}</el-button>
         </el-form-item>
       </el-form>
@@ -42,6 +45,7 @@
         <el-button data-action="cancel-rereview-selected" type="warning" :disabled="!selectedReReviewed.length || actionLoading" :loading="batchLoading === 'cancelReReview'" @click="batchTransition('cancelReReview')">取消复审</el-button>
         <el-button data-action="delete-selected" type="danger" :disabled="!selectedDrafts.length || actionLoading" :loading="batchLoading === 'delete'" @click="batchTransition('delete')">删除</el-button>
         <el-button @click="router.push({ name: 'warehouseDeliveryDisplaySettings' })">单据展示设置</el-button>
+        <button v-if="mobileAuditColumns.length" type="button" class="delivery-mobile-audit-toggle" :aria-pressed="mobileListAuditOpen" @click="mobileListAuditOpen = !mobileListAuditOpen">{{ mobileListAuditOpen ? '隐藏列表审计信息' : '显示列表审计信息' }}</button>
         </div>
       </div>
       <!-- <p class="editor-hint">仅支持非空 .xlsx 文件，最大 20MiB。导入按单号替换未审核单据的全部明细，任一行失败整份文件回滚；筛选导出包含当前筛选全部单据，所选导出每张单据单独生成一个工作表。</p> -->
@@ -73,26 +77,30 @@
       </el-table>
       <div v-loading="listLoading" class="delivery-mobile-list">
         <p v-if="!listLoading && !notes.length && !listError" class="delivery-mobile-empty">没有匹配的送货单，请调整筛选条件。</p>
-        <article v-for="row in notes" :key="idOf(row)" class="delivery-mobile-card">
+        <article v-for="(row, index) in notes" :key="idOf(row)" class="delivery-mobile-note">
           <label class="delivery-mobile-select">
-            <input type="checkbox" :checked="selectedNotes.some(item => idOf(item) === idOf(row))" :disabled="!selectableNote(row)" @change="listTable?.toggleRowSelection(row, $event.target.checked)">
-            <span>选择送货单</span>
+            <input type="checkbox" :aria-label="`选择送货单 ${row.number}`" :checked="selectedNotes.some(item => idOf(item) === idOf(row))" :disabled="!selectableNote(row)" @change="listTable?.toggleRowSelection(row, $event.target.checked)">
+            <span aria-hidden="true">{{ pageIndex(index) }}</span>
           </label>
-          <dl>
-            <div v-for="column in orderedDisplayColumns" :key="column.key">
+          <button type="button" class="delivery-mobile-note-main" :disabled="editorLoading || actionLoading" @click="openExisting(row)">
+            <span class="delivery-mobile-note-primary">
+              <strong>{{ row.brandName || row.brandNameSnapshot || '—' }}</strong>
+              <strong class="delivery-mobile-number">{{ row.totalAmount == null ? '—' : `¥${row.totalAmount}` }}</strong>
+            </span>
+            <span class="delivery-mobile-note-meta">
+              <span class="delivery-mobile-number">{{ row.number }}</span>
+              <span class="delivery-mobile-number">{{ displayDate(row.deliveredAt) }}</span>
+              <span v-if="row.department">{{ row.department }}</span>
+              <el-tag size="small" :type="statusType(row.status)">{{ statusLabel(row.status) }}</el-tag>
+            </span>
+            <span v-if="row.remark" class="delivery-mobile-note-meta">备注：{{ row.remark }}</span>
+          </button>
+          <dl v-if="mobileListAuditOpen" class="delivery-mobile-audit">
+            <div v-for="column in mobileAuditColumns" :key="column.key">
               <dt>{{ column.label }}</dt>
-              <dd>
-                <el-tag v-if="column.key === 'status'" :type="statusType(row.status)">{{ statusLabel(row.status) }}</el-tag>
-                <template v-else-if="column.key === 'deliveredAt'">{{ displayDate(row.deliveredAt) }}</template>
-                <template v-else-if="column.key === 'createdAt'">{{ displayTime(row.CreatedAt ?? row.createdAt) }}</template>
-                <template v-else-if="column.key === 'updatedAt'">{{ displayTime(row.updatedAt ?? row.UpdatedAt) }}</template>
-                <template v-else-if="column.key === 'reviewedAt'">{{ displayTime(row.reviewedAt) }}</template>
-                <template v-else-if="['createdByNameSnapshot', 'updatedByName', 'reviewedByNameSnapshot'].includes(column.key)">{{ listUserName(row, column.key) }}</template>
-                <template v-else>{{ row[column.key] ?? '—' }}</template>
-              </dd>
+              <dd>{{ mobileAuditValue(row, column.key) }}</dd>
             </div>
           </dl>
-          <el-button type="primary" :disabled="editorLoading || actionLoading" @click="openExisting(row)">查看送货单</el-button>
         </article>
       </div>
       <div class="gva-pagination delivery-desktop-pagination"><el-pagination v-model:current-page="page" v-model:page-size="pageSize" :page-sizes="[20, 50, 100]" :total="total" layout="total, sizes, prev, pager, next, jumper" @current-change="loadList" @size-change="search" /></div>
@@ -364,6 +372,9 @@ const listFieldMap = new Map(LIST_FIELDS.map((column) => [column.key, column]))
 const detailFieldMap = new Map(DETAIL_FIELDS.map((column) => [column.key, column]))
 const filterFieldMap = new Map(FILTER_FIELDS.map((field) => [field.key, field]))
 const orderedDisplayColumns = computed(() => displaySettings.value.list.columns.map((key) => listFieldMap.get(key)))
+const mobileAuditColumns = computed(() => orderedDisplayColumns.value.filter(({ key }) => /^(created|updated|reviewed)/.test(key)))
+const mobileListFiltersOpen = ref(false)
+const mobileListAuditOpen = ref(false)
 const orderedDetailColumns = computed(() => displaySettings.value.detail.columns.map((key) => detailFieldMap.get(key)))
 const detailColumnSignature = computed(() => `${displaySettings.value.detail.columns.join(',')}:${displaySettings.value.detail.frozen}`)
 const moreFiltersOpen = ref(false)
@@ -522,6 +533,12 @@ function listUserName(row, key) {
   const userKey = { createdByNameSnapshot: 'createdBy', updatedByName: 'updatedBy', reviewedByNameSnapshot: 'reviewedBy' }[key]
   const id = row[userKey]
   return usersById.value.get(Number(id)) || row[key] || '—'
+}
+function mobileAuditValue(row, key) {
+  if (key === 'createdAt') return displayTime(row.CreatedAt ?? row.createdAt)
+  if (key === 'updatedAt') return displayTime(row.updatedAt ?? row.UpdatedAt)
+  if (key === 'reviewedAt') return displayTime(row.reviewedAt)
+  return listUserName(row, key)
 }
 async function loadUsers() {
   try {
@@ -854,6 +871,10 @@ async function loadList() {
   } finally { if (sequence === listSequence) listLoading.value = false }
 }
 function search() { page.value = 1; loadList() }
+function applyListFilters() {
+  mobileListFiltersOpen.value = false
+  search()
+}
 function resetSearch() {
   Object.assign(filters, { number: '', dates: getDefaultDateRange(displaySettings.value.dateDefault), brandId: undefined, materialIds: [], status: '', department: '', detailRemark: '', createdBy: '', updatedBy: '', reviewedBy: '', createdAt: [], updatedAt: [], reviewedAt: [] })
   search()
@@ -1652,6 +1673,7 @@ watch(() => [route.query.whDelivery, route.query.whId, route.query.whNew, route.
 .delivery-list-panel > .gva-btn-list, .delivery-list-panel > .gva-pagination { flex: 0 0 auto; }
 .delivery-list-table { flex: 1; min-height: 0; }
 .delivery-mobile-list, .delivery-mobile-pagination { display: none; }
+.delivery-mobile-filter-toggle, .delivery-mobile-audit-toggle { display: none; }
 .delivery-mobile-details { display: none; }
 .delivery-more-toggle { display: none; }
 .delivery-secondary-actions { display: contents; }
@@ -1713,15 +1735,21 @@ watch(() => [route.query.whDelivery, route.query.whId, route.query.whNew, route.
   .delivery-list-page { height: auto; min-height: 0; }
   .delivery-list-panel { min-width: 0; }
   .delivery-list-table, .delivery-desktop-pagination { display: none; }
-  .delivery-mobile-list { display: grid; gap: 12px; }
-  .delivery-mobile-card { padding: 16px; border: 1px solid var(--el-border-color); border-radius: 8px; }
-  .delivery-mobile-card dl { display: grid; gap: 8px; margin: 12px 0; }
-  .delivery-mobile-card dl > div { display: flex; gap: 12px; justify-content: space-between; }
-  .delivery-mobile-card dt { color: var(--el-text-color-secondary); flex: none; }
-  .delivery-mobile-card dd { margin: 0; overflow-wrap: anywhere; text-align: right; }
-  .delivery-mobile-card :deep(.el-button) { min-height: 44px; }
-  .delivery-mobile-select { min-height: 44px; display: flex; align-items: center; gap: 8px; }
-  .delivery-mobile-select input { width: 20px; height: 20px; }
+  .delivery-mobile-filter-toggle, .delivery-mobile-audit-toggle { display: inline-flex; min-height: 44px; align-items: center; padding: 0 12px; border: 1px solid var(--el-border-color); border-radius: 4px; background: var(--el-bg-color); color: var(--el-text-color-primary); font: inherit; }
+  .delivery-mobile-filter-toggle { margin-bottom: 8px; }
+  .delivery-list-filters:not(.is-open) { display: none; }
+  .delivery-mobile-list { display: grid; }
+  .delivery-mobile-note { display: grid; grid-template-columns: 44px minmax(0, 1fr); border-bottom: 1px solid var(--el-border-color-lighter); }
+  .delivery-mobile-select { min-height: 44px; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 2px; color: var(--el-text-color-secondary); font-size: 11px; }
+  .delivery-mobile-select input { width: 18px; height: 18px; }
+  .delivery-mobile-note-main { display: grid; gap: 3px; min-height: 52px; padding: 6px 4px; border: 0; background: transparent; color: var(--el-text-color-primary); font: inherit; text-align: left; cursor: pointer; }
+  .delivery-mobile-note-main:active { background: var(--el-fill-color-light); }
+  .delivery-mobile-note-primary { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 14px; overflow-wrap: anywhere; }
+  .delivery-mobile-note-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 8px; font-size: 12px; color: var(--el-text-color-regular); overflow-wrap: anywhere; }
+  .delivery-mobile-number { font-variant-numeric: tabular-nums; }
+  .delivery-mobile-audit { grid-column: 2; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 8px; margin: 0 4px 8px; font-size: 12px; overflow-wrap: anywhere; }
+  .delivery-mobile-audit dt { color: var(--el-text-color-secondary); }
+  .delivery-mobile-audit dd { margin: 0; }
   .delivery-mobile-pagination { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
   .delivery-filters :deep(.el-form-item), .editor-header :deep(.el-form-item) { display: flex; width: 100%; margin-right: 0; }
   .delivery-filters :deep(.el-form-item__content), .editor-header :deep(.el-form-item__content) { min-width: 0; flex: 1; }

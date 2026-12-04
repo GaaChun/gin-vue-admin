@@ -1630,11 +1630,15 @@ it('requests 50 rows by default and restores all customer candidates when the se
   expect(state.statusType('draft')).toBe('danger')
 })
 
-it('selects a delivery through the mobile card for the existing batch action', async () => {
+it('shows the mobile reconciliation fields without opening the note and preserves batch selection', async () => {
   mocks.routeQuery = {}
   mocks.currentRoute.value = { name: 'warehouseDelivery', query: mocks.routeQuery }
   mocks.allOptions.mockResolvedValue([])
-  const row = { id: 21, version: 3, number: 'SK21', status: 'draft' }
+  const row = {
+    id: 21, version: 3, number: 'SK21', status: 'draft', brandName: '客户甲', department: '中厨',
+    deliveredAt: '2026-01-01T00:00:00+08:00', totalAmount: '125.50', remark: '后门收货',
+    createdByNameSnapshot: '录单员'
+  }
   mocks.request.mockImplementation(async ({ url }) => {
     if (url.endsWith('/list')) return { list: [row], total: 1 }
     if (url.endsWith('/review')) return {}
@@ -1648,6 +1652,17 @@ it('selects a delivery through the mobile card for the existing batch action', a
     },
     'el-table-column': { template: '<div />' }
   } } })
+  await flushPromises()
+  const note = wrapper.get('.delivery-mobile-note-main')
+  for (const value of ['客户甲', '中厨', 'SK21', '2026-01-01', '¥125.50', '未审核', '后门收货']) {
+    expect(note.text()).toContain(value)
+  }
+  expect(wrapper.get('.delivery-mobile-note').text()).not.toContain('录单员')
+  const filters = wrapper.get('.delivery-mobile-filter-toggle')
+  await filters.trigger('click')
+  expect(filters.attributes('aria-expanded')).toBe('true')
+  await wrapper.get('.delivery-filters').trigger('submit')
+  expect(filters.attributes('aria-expanded')).toBe('false')
   await flushPromises()
   const toggle = wrapper.get('.delivery-list-toolbar .delivery-more-toggle')
   expect(toggle.attributes('aria-expanded')).toBe('false')
@@ -1664,6 +1679,8 @@ it('selects a delivery through the mobile card for the existing batch action', a
   await toggle.trigger('click')
   expect(toggle.attributes('aria-expanded')).toBe('false')
   expect(wrapper.get('.delivery-list-toolbar').classes()).not.toContain('is-more-open')
+  await note.trigger('click')
+  expect(mocks.push.mock.lastCall[0].query).toMatchObject({ whDelivery: '1', whId: '21' })
 })
 
 it('discloses detail and editor secondary actions without changing their behavior', async () => {
