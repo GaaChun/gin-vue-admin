@@ -4,6 +4,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import Delivery from './delivery.vue'
 import { fmtTitle } from '@/utils/fmtRouterTitle'
+import { DISPLAY_SETTING_KEY } from '../delivery-display'
 
 const mocks = vi.hoisted(() => ({
   request: vi.fn(),
@@ -547,8 +548,23 @@ async function mountEditableDelivery(status = 'draft') {
     throw new Error(`Unexpected request: ${url}`)
   })
   wrapper = mount(Delivery, { global: { stubs: {
-    'el-table': { name: 'DeliveryTableStub', props: ['data'], template: '<div><slot /></div>' },
+    'el-table': {
+      name: 'DeliveryTableStub', props: ['data'], emits: ['selection-change'],
+      data: () => ({ selection: [] }),
+      methods: {
+        toggleRowSelection(row, checked) {
+          this.selection = checked ? [...this.selection, row] : this.selection.filter(selected => selected !== row)
+          this.$emit('selection-change', this.selection)
+        },
+        clearSelection() {
+          this.selection = []
+          this.$emit('selection-change', this.selection)
+        }
+      },
+      template: '<div><slot /></div>'
+    },
     'el-table-column': { template: '<div />' },
+    'el-drawer': { props: ['modelValue'], template: '<div v-if="modelValue"><slot /></div>' },
     'el-dialog': { props: ['modelValue'], template: '<div v-if="modelValue"><slot /><slot name="footer" /></div>' }
   } } })
   await flushPromises()
@@ -1627,4 +1643,191 @@ it('requests 50 rows by default and restores all customer candidates when the se
   await flushPromises()
   expect(state.filteredBrands).toHaveLength(2)
   expect(state.statusType('draft')).toBe('danger')
+})
+
+it('shows the mobile reconciliation fields without opening the note and preserves batch selection', async () => {
+  mocks.routeQuery = {}
+  mocks.currentRoute.value = { name: 'warehouseDelivery', query: mocks.routeQuery }
+  mocks.allOptions.mockResolvedValue([])
+  const row = {
+    id: 21, version: 3, number: 'SK21', status: 'draft', brandName: '客户甲', department: '中厨',
+    deliveredAt: '2026-01-01T00:00:00+08:00', totalAmount: '125.50', remark: '后门收货',
+    createdByNameSnapshot: '录单员'
+  }
+  mocks.request.mockImplementation(async ({ url }) => {
+    if (url.endsWith('/list')) return { list: [row], total: 1 }
+    if (url.endsWith('/review')) return {}
+    throw new Error(`Unexpected request: ${url}`)
+  })
+  wrapper = mount(Delivery, { global: { stubs: {
+    'el-table': {
+      props: ['data'], emits: ['selection-change'],
+      methods: { toggleRowSelection(item, checked) { this.$emit('selection-change', checked ? [item] : []) } },
+      template: '<div><slot /></div>'
+    },
+    'el-table-column': { template: '<div />' }
+  } } })
+  await flushPromises()
+  const note = wrapper.get('.delivery-mobile-note-main')
+  for (const value of ['客户甲', '中厨', 'SK21', '2026-01-01', '¥125.50', '未审核', '后门收货']) {
+    expect(note.text()).toContain(value)
+  }
+  expect(wrapper.get('.delivery-mobile-note').text()).not.toContain('录单员')
+  const filters = wrapper.get('.delivery-mobile-filter-toggle')
+  await filters.trigger('click')
+  expect(filters.attributes('aria-expanded')).toBe('true')
+  await wrapper.get('.delivery-filters').trigger('submit')
+  expect(filters.attributes('aria-expanded')).toBe('false')
+  await flushPromises()
+  const toggle = wrapper.get('.delivery-list-toolbar .delivery-more-toggle')
+  expect(toggle.attributes('aria-expanded')).toBe('false')
+  expect(toggle.attributes('aria-controls')).toBe('delivery-list-secondary')
+  expect(wrapper.get('.delivery-list-toolbar').classes()).not.toContain('is-more-open')
+  expect(wrapper.get('[data-action="review-selected"]').attributes('disabled')).toBe('true')
+  await toggle.trigger('click')
+  expect(toggle.attributes('aria-expanded')).toBe('true')
+  expect(wrapper.get('.delivery-list-toolbar').classes()).toContain('is-more-open')
+  await wrapper.get('.delivery-mobile-select input').setValue(true)
+  await wrapper.get('[data-action="review-selected"]').trigger('click')
+  await flushPromises()
+  expect(mocks.request).toHaveBeenCalledWith({ url: '/warehouse/delivery/review', method: 'post', data: { id: 21, version: 3 } })
+  await toggle.trigger('click')
+  expect(toggle.attributes('aria-expanded')).toBe('false')
+  expect(wrapper.get('.delivery-list-toolbar').classes()).not.toContain('is-more-open')
+  await note.trigger('click')
+  expect(mocks.push.mock.lastCall[0].query).toMatchObject({ whDelivery: '1', whId: '21' })
+})
+
+it('discloses detail and editor secondary actions without changing their behavior', async () => {
+  const state = await mountEditableDelivery()
+  const footer = wrapper.get('.delivery-detail-footer')
+  const toggle = footer.get('.delivery-more-toggle')
+  expect(toggle.attributes('aria-expanded')).toBe('false')
+  expect(toggle.attributes('aria-controls')).toBe('delivery-detail-navigation-secondary delivery-detail-actions-secondary')
+  expect(footer.classes()).not.toContain('is-more-open')
+  expect(footer.text()).toContain('保存')
+  await toggle.trigger('click')
+  expect(toggle.attributes('aria-expanded')).toBe('true')
+  expect(footer.classes()).toContain('is-more-open')
+  const refresh = wrapper.get('#delivery-detail-navigation-secondary').findAll('el-button').find(button => button.text() === '刷新')
+  mocks.request.mockClear()
+  await refresh.trigger('click')
+  await flushPromises()
+  expect(mocks.request).toHaveBeenCalledWith(expect.objectContaining({ url: '/warehouse/delivery/detail' }))
+  await toggle.trigger('click')
+  expect(toggle.attributes('aria-expanded')).toBe('false')
+
+  const editor = wrapper.get('.editor-tool-actions')
+  const editorToggle = editor.get('.delivery-more-toggle')
+  expect(editorToggle.attributes('aria-expanded')).toBe('false')
+  await editorToggle.trigger('click')
+  expect(editorToggle.attributes('aria-expanded')).toBe('true')
+  expect(editor.classes()).toContain('is-more-open')
+  const remove = wrapper.get('#delivery-editor-secondary').findAll('el-button').find(button => button.text() === '移除所选')
+  expect(remove.attributes('disabled')).toBe('true')
+  state.detailSelectionChanged([state.rows[0]])
+  await flushPromises()
+  expect(remove.attributes('disabled')).toBe('false')
+  await remove.trigger('click')
+  expect(state.rows).toHaveLength(1)
+  await editorToggle.trigger('click')
+  expect(editorToggle.attributes('aria-expanded')).toBe('false')
+})
+
+it('checks compact mobile lines locally, applies an edit and continues without saving the document', async () => {
+  const state = await mountEditableDelivery()
+  state.rows[0].materialName = '不锈钢垫片'
+  state.rows[0].specification = 'Φ8'
+  await flushPromises()
+  const mobile = wrapper.get('.delivery-mobile-details')
+  const [checkMode, entryMode] = wrapper.get('[role="radiogroup"][aria-label="明细模式"]').findAll('input[type="radio"]')
+  expect(checkMode.element.checked).toBe(true)
+  const lines = () => mobile.findAll('.delivery-mobile-line')
+  const button = (scope, label) => scope.findAll('button').find(item => item.text() === label)
+  const filter = mobile.get('select')
+  expect(lines()).toHaveLength(2)
+  expect(lines()[0].text()).toContain('不锈钢垫片')
+  expect(lines()[0].text()).toContain('M7 · Φ8 · 件')
+  expect(lines()[0].text()).toContain('3 × ¥ 0.3333')
+  expect(wrapper.get('.delivery-mobile-header').text()).toContain('¥ 1.10')
+  await lines()[0].get('input').setValue(true)
+  expect(mobile.text()).toContain('本次已核 1/2')
+  await filter.setValue('unchecked')
+  expect(lines()).toHaveLength(1)
+  expect(wrapper.get('.delivery-mobile-header').text()).toContain('¥ 1.10')
+  await mobile.get('input[type="search"]').setValue('Φ8')
+  expect(mobile.text()).toContain('没有符合条件的明细')
+  await mobile.get('input[type="search"]').setValue('')
+  await entryMode.setValue(true)
+  expect(mobile.find('input[aria-label^="核对第"]').exists()).toBe(false)
+  await lines()[0].get('button').trigger('click')
+  const sheet = () => wrapper.get('.delivery-line-sheet')
+  await sheet().get('[data-line-number="quantity"]').setValue('3.1250')
+  await sheet().get('button[aria-label="切换数量正负号"]').trigger('click')
+  await sheet().get('[data-line-number="amount"]').setValue('-10.50')
+  expect(state.rows[0].quantity).toBe('3')
+  await button(sheet(), '应用并继续').trigger('click')
+  expect(sheet().text()).toContain('第 2 行')
+  await sheet().get('[data-line-number="quantity"]').setValue('99')
+  await button(sheet(), '取消').trigger('click')
+  expect(wrapper.find('.delivery-line-sheet').exists()).toBe(false)
+  expect(mocks.request.mock.calls.some(([{ url }]) => url.endsWith('/update'))).toBe(false)
+  await checkMode.setValue(true)
+  expect(mobile.text()).toContain('本次已核 0/2')
+  await filter.setValue('exception')
+  expect(lines()).toHaveLength(1)
+  expect(lines()[0].text()).toContain('¥ -10.5')
+  expect(wrapper.get('.delivery-mobile-header').text()).toContain('¥ -10.40')
+  await wrapper.findAll('.delivery-detail-footer el-button').find(item => item.text() === '保存').trigger('click')
+  await flushPromises()
+  const update = mocks.request.mock.calls.find(([{ url }]) => url.endsWith('/update'))[0]
+  expect(update.data.details).toMatchObject([
+    { id: 1, quantity: '-3.125', unitPrice: '3.36', amount: '-10.5' },
+    { id: 2, quantity: '1' }
+  ])
+})
+
+it('removes only entry-mode selections after confirming, without saving or changing other checkmarks', async () => {
+  const state = await mountEditableDelivery()
+  state.rows.push({ ...state.rows[0], rowKey: 'third', id: 3, materialName: '保留物料' })
+  await flushPromises()
+  const mobile = wrapper.get('.delivery-mobile-details')
+  const [checkMode, entryMode] = wrapper.get('[role="radiogroup"][aria-label="明细模式"]').findAll('input')
+  await mobile.get('input[aria-label="核对第 3 行"]').setValue(true)
+  await entryMode.setValue(true)
+  expect(mobile.get('input[aria-label="选择第 3 行"]').element.checked).toBe(false)
+  await mobile.get('input[aria-label="选择第 1 行"]').setValue(true)
+  await mobile.get('input[aria-label="选择第 2 行"]').setValue(true)
+  expect(wrapper.find('.delivery-line-sheet').exists()).toBe(false)
+  const remove = mobile.findAll('el-button').find(button => button.text() === '移除所选（2）')
+  ElMessageBox.confirm.mockRejectedValueOnce('cancel')
+  await remove.trigger('click')
+  await flushPromises()
+  expect(mobile.findAll('input[aria-label^="选择第"]').filter(input => input.element.checked)).toHaveLength(2)
+  await remove.trigger('click')
+  await flushPromises()
+  expect(mobile.findAll('.delivery-mobile-line').map(line => line.get('strong').text())).toEqual(['1. 保留物料'])
+  expect(mocks.request.mock.calls.some(([{ url }]) => /\/(delete|update)$/.test(url))).toBe(false)
+  await checkMode.setValue(true)
+  expect(mobile.get('input[aria-label="核对第 1 行"]').element.checked).toBe(true)
+})
+
+it('honors visible mobile detail fields and leaves reviewed lines checkable but read-only', async () => {
+  const state = await mountEditableDelivery('reviewed')
+  state.rows[0].specification = '规格 Φ8'
+  state.rows[0].remark = '仓库后门'
+  mocks.userStore.userInfo.originSetting[DISPLAY_SETTING_KEY] = { detail: { columns: ['materialCode'] } }
+  await flushPromises()
+  const mobile = wrapper.get('.delivery-mobile-details')
+  const first = mobile.get('.delivery-mobile-line')
+  expect(first.text()).toContain('M7')
+  expect(first.text()).not.toContain('¥ 1')
+  expect(first.text()).toContain('3 × ¥ 0.3333')
+  expect(first.text()).not.toContain('规格 Φ8')
+  expect(first.text()).toContain('备注：仓库后门')
+  expect(wrapper.find('[role="radiogroup"][aria-label="明细模式"]').exists()).toBe(false)
+  await first.get('input').setValue(true)
+  expect(mobile.text()).toContain('本次已核 1/2')
+  expect(first.find('button').exists()).toBe(false)
+  expect(wrapper.find('.delivery-line-sheet').exists()).toBe(false)
 })

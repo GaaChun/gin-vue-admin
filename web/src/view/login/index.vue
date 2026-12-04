@@ -34,6 +34,8 @@
                 <el-input
                   v-model="loginFormData.username"
                   size="large"
+                  aria-label="用户名"
+                  autocomplete="username"
                   placeholder="请输入用户名"
                   suffix-icon="user"
                 />
@@ -43,6 +45,8 @@
                   v-model="loginFormData.password"
                   show-password
                   size="large"
+                  aria-label="密码"
+                  autocomplete="current-password"
                   type="password"
                   placeholder="请输入密码"
                 />
@@ -55,19 +59,16 @@
                 <div class="flex w-full justify-between">
                   <el-input
                     v-model="loginFormData.captcha"
+                    aria-label="验证码"
+                    inputmode="numeric"
+                    autocomplete="one-time-code"
                     placeholder="请输入验证码"
                     size="large"
                     class="flex-1 mr-5"
                   />
-                  <div class="w-1/3 h-11 bg-[#c3d4f2] rounded">
-                    <img
-                      v-if="picPath"
-                      class="w-full h-full"
-                      :src="picPath"
-                      alt="请输入验证码"
-                      @click="loginVerify()"
-                    />
-                  </div>
+                  <button type="button" class="w-1/3 h-11 bg-[#c3d4f2] rounded" aria-label="刷新验证码" @click="loginVerify()">
+                    <img v-if="picPath" class="w-full h-full" :src="picPath" alt="" />
+                  </button>
                 </div>
               </el-form-item>
               <el-form-item class="mb-6">

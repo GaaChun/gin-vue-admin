@@ -1,8 +1,15 @@
 <template>
   <div
     class="flex justify-between fixed top-0 left-0 right-0 z-10 h-16 bg-white text-slate-700 dark:text-slate-300 dark:bg-slate-900 shadow dark:shadow-gray-700 items-center px-2"
+    :class="{ 'mobile-header': isMobile }"
   >
-    <div class="flex items-center cursor-pointer flex-1">
+    <div v-if="isMobile" class="flex min-w-0 flex-1 items-center">
+      <button id="mobile-menu-trigger" type="button" class="mobile-header-button" aria-label="打开导航菜单" @click="$emit('open-menu')">
+        <el-icon :size="22"><Menu /></el-icon>
+      </button>
+      <span class="mobile-page-title">{{ fmtTitle(route.meta.title || '', route) }}</span>
+    </div>
+    <div v-else class="flex items-center cursor-pointer flex-1">
       <div
         class="flex items-center justify-center cursor-pointer"
         :class="isMobile ? '' : 'min-w-48'"
@@ -46,9 +53,9 @@
     </div>
 
     <div class="ml-2 flex shrink-0 items-center gap-2">
-      <tools />
-      <el-dropdown>
-        <div class="flex justify-center items-center h-full w-full">
+      <tools v-if="!isMobile" />
+      <el-dropdown :trigger="isMobile ? 'click' : 'hover'">
+        <button type="button" class="header-account flex justify-center items-center h-full w-full" :class="{ 'mobile-account': isMobile }" aria-label="账户菜单">
           <span
             class="cursor-pointer flex justify-center items-center text-black dark:text-gray-100"
           >
@@ -60,7 +67,7 @@
               <arrow-down />
             </el-icon>
           </span>
-        </div>
+        </button>
         <template #dropdown>
           <el-dropdown-menu>
             <el-dropdown-item>
@@ -105,6 +112,8 @@
   import gvaAside from '@/view/layout/aside/index.vue'
   import Logo from '@/components/logo/index.vue'
 
+  defineEmits(['open-menu'])
+
   const userStore = useUserStore()
   const router = useRouter()
   const route = useRoute()
@@ -130,4 +139,37 @@
   }
 </script>
 
-<style scoped lang="scss"></style>
+<style scoped lang="scss">
+  .mobile-header {
+    height: calc(4rem + env(safe-area-inset-top));
+    padding-top: env(safe-area-inset-top);
+  }
+  .header-account {
+    appearance: none;
+    background: transparent;
+    border: 0;
+    color: inherit;
+  }
+
+  .mobile-header-button, .mobile-account {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .mobile-header-button {
+    appearance: none;
+    background: transparent;
+    border: 0;
+    color: inherit;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .mobile-page-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 600;
+  }
+</style>

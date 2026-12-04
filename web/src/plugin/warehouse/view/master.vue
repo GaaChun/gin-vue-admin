@@ -1,7 +1,7 @@
 <template>
   <div class="warehouse-master py-2">
     <div v-show="!detailRoute">
-      <el-form :inline="true" :model="search" @submit.prevent="query">
+      <el-form :inline="true" :model="search" class="master-search" @submit.prevent="query">
         <el-form-item :label="resource === 'units' ? '单位名称' : '关键词'">
           <el-input v-model="search.keyword" clearable :placeholder="resource === 'units' ? '单位名称' : '编号 / 名称 / 助记符'" @keyup.enter="query" />
         </el-form-item>
@@ -9,6 +9,9 @@
           <el-select v-model="search.brandId" clearable filterable placeholder="全部客户" class="brand-select">
             <el-option v-for="item in brands" :key="idOf(item)" :label="item.name" :value="idOf(item)"><span class="master-option"><span>{{ item.name }}</span><span class="master-option-code">{{ item.code }}</span></span></el-option>
           </el-select>
+        </el-form-item>
+        <el-form-item v-if="isMaterial" label="物料类别" class="mobile-only">
+          <el-tree-select v-model="search.categoryId" :data="categoryOptions" :props="treeProps" node-key="id" check-strictly clearable filterable default-expand-all :render-after-expand="false" placeholder="全部类别（含下级）" class="full-width" @change="query" />
         </el-form-item>
         <el-form-item>
           <el-button type="primary" @click="query">查询</el-button>
@@ -18,25 +21,33 @@
     </div>
     <el-alert v-if="pageError" :title="pageError" type="error" show-icon :closable="false" class="error-alert" />
     <div v-show="!detailRoute" class="master-layout">
-      <aside v-if="isMaterial && treeVisible" class="category-panel gva-table-box">
+      <aside v-if="isMaterial && treeVisible" class="category-panel gva-table-box desktop-only">
         <div class="panel-heading"><strong>物料类别（含下级）</strong><el-button link @click="treeVisible = false">收起</el-button></div>
         <el-input v-model="treeKeyword" placeholder="筛选类别" clearable />
         <el-tree ref="categoryTreeRef" :data="materialTree" node-key="id" :props="treeProps" highlight-current default-expand-all :filter-node-method="filterTreeNode" :current-node-key="search.categoryId || 0" @node-click="selectCategory" />
       </aside>
       <div class="gva-table-box master-table">
         <div class="gva-btn-list master-actions">
-          <el-button v-if="isMaterial && !treeVisible" @click="treeVisible = true">展开类别</el-button>
+          <el-button v-if="isMaterial && !treeVisible" class="desktop-only" @click="treeVisible = true">展开类别</el-button>
           <el-button type="primary" :disabled="loading" @click="openEditor()">新建{{ title }}</el-button>
+          <el-button class="desktop-only" :loading="fileBusy" @click="runFileAction('template')">下载模板</el-button>
+          <el-upload class="desktop-only" accept=".xlsx" :show-file-list="false" :before-upload="beforeImport" :http-request="handleImport" :disabled="fileBusy">
+            <el-button :loading="fileBusy">导入 Excel</el-button>
+          </el-upload>
+          <el-button class="desktop-only" :loading="fileBusy" @click="runFileAction('export')">导出筛选全部</el-button>
+          <el-button :loading="loading" @click="load">刷新</el-button>
+          <el-button class="mobile-only" :aria-expanded="moreActionsVisible" aria-controls="master-mobile-file-actions" @click="moreActionsVisible = !moreActionsVisible">更多操作</el-button>
+        </div>
+        <div v-show="moreActionsVisible" id="master-mobile-file-actions" class="master-file-actions mobile-only">
           <el-button :loading="fileBusy" @click="runFileAction('template')">下载模板</el-button>
           <el-upload accept=".xlsx" :show-file-list="false" :before-upload="beforeImport" :http-request="handleImport" :disabled="fileBusy">
             <el-button :loading="fileBusy">导入 Excel</el-button>
           </el-upload>
           <el-button :loading="fileBusy" @click="runFileAction('export')">导出筛选全部</el-button>
-          <el-button :loading="loading" @click="load">刷新</el-button>
         </div>
-        <div v-if="isMaterial && search.categoryId" class="filter-hint">当前类别：{{ categoryName(search.categoryId) }}（含全部后代）</div>
+        <div v-if="isMaterial && search.categoryId" class="filter-hint">当前类别：{{ categoryPath(search.categoryId) }}（含全部后代）</div>
         <div v-if="isCategory" class="filter-hint">树表按顶级分支分页；搜索保留匹配节点的上级路径。</div>
-        <el-table :key="resource" v-loading="loading" :data="rows" :row-key="idOf" :row-class-name="rowClassName" :tree-props="{ children: 'children' }" default-expand-all border size="small" @sort-change="changeSort" @header-dragend="onHeaderDragEnd" @row-click="toggleRow" @row-dblclick="openEditor($event)">
+        <el-table :key="resource" v-loading="loading" class="desktop-only" :data="rows" :row-key="idOf" :row-class-name="rowClassName" :tree-props="{ children: 'children' }" default-expand-all border size="small" @sort-change="changeSort" @header-dragend="onHeaderDragEnd" @row-click="toggleRow" @row-dblclick="openEditor($event)">
           <el-table-column type="index" column-key="__index" label="序号" :width="columnWidths.__index || 65" align="center" :index="pageIndex" />
           <el-table-column v-if="resource !== 'units'" prop="code" label="编号" :width="columnWidths.code" min-width="145" sortable="custom" />
           <el-table-column prop="name" :label="`${title}名称`" :width="columnWidths.name" min-width="170" show-overflow-tooltip sortable="custom" />
@@ -63,7 +74,29 @@
           </el-table-column>
           <template #empty><el-empty :description="pageError ? '加载失败，请点击刷新重试' : '暂无资料'" /></template>
         </el-table>
-        <div class="gva-pagination">
+        <div v-loading="loading" class="master-mobile-list mobile-only">
+          <el-empty v-if="!rows.length && !loading" :description="pageError ? '加载失败，请点击刷新重试' : '暂无资料，可调整搜索或新建资料'" />
+          <article v-for="item in mobileRows" :key="idOf(item.row)" class="master-card">
+            <h3>{{ item.row.name }}</h3>
+            <p v-if="isCategory && item.path">{{ item.path }}</p>
+            <p v-if="resource !== 'units'">编号：{{ item.row.code || '—' }}　助记符：{{ item.row.mnemonic || '—' }}</p>
+            <template v-if="isMaterial">
+              <p>客户：{{ item.row.brandId ? brandName(item.row.brandId) : '—' }}　类别：{{ item.row.categoryId ? categoryPath(item.row.categoryId) : '—' }}</p>
+              <p>规格：{{ item.row.specification || '—' }}　别名：{{ item.row.alias || '—' }}</p>
+            </template>
+            <div class="master-card-actions">
+              <el-button type="primary" plain @click="openEditor(item.row)">编辑</el-button>
+              <el-button v-if="isCategory" @click="openEditor(null, idOf(item.row))">新增下级</el-button>
+              <el-button type="danger" plain @click="remove(item.row)">删除</el-button>
+            </div>
+          </article>
+          <nav class="master-mobile-pagination" aria-label="分页">
+            <el-button :disabled="loading || page <= 1" @click="page--; load()">上一页</el-button>
+            <span>第 {{ page }} / {{ Math.max(1, Math.ceil(total / pageSize)) }} 页（共 {{ total }}{{ isCategory ? ' 个顶级分支' : ' 条' }}）</span>
+            <el-button :disabled="loading || page * pageSize >= total" @click="page++; load()">下一页</el-button>
+          </nav>
+        </div>
+        <div class="gva-pagination desktop-only">
           <el-pagination v-model:current-page="page" v-model:page-size="pageSize" :page-sizes="[10, 20, 50, 100]" :total="total" layout="total, sizes, prev, pager, next, jumper" @size-change="changePageSize" @current-change="load" />
         </div>
       </div>
@@ -112,13 +145,21 @@
             <el-form-item label="单位集合" prop="units" class="master-editor-full" required :error="errors.units || errors.factor">
               <div class="full-width">
                 <el-alert title="必须且只能有一个启用的基本单位，系数固定为 1。保存替换完整单位集合；已被送货引用的单位不能删除，可停用。" type="info" :closable="false" class="error-alert" />
-                <el-table :data="form.units" :row-key="(row) => row.rowKey" border>
+                <el-table class="desktop-only" :data="form.units" :row-key="(row) => row.rowKey" border>
                   <el-table-column label="单位" min-width="130"><template #default="{ row }"><el-select v-model="row.unitId" filterable placeholder="选择单位"><el-option v-for="item in units" :key="idOf(item)" :label="item.name" :value="idOf(item)" :disabled="form.units.some(other => other !== row && other.unitId === idOf(item))" /></el-select></template></el-table-column>
                   <el-table-column label="换算系数" min-width="125"><template #default="{ row }"><el-input v-model="row.factor" :readonly="row.isBase" placeholder="正数，最多6位小数" /></template></el-table-column>
                   <el-table-column label="基本单位" width="100"><template #default="{ row }"><el-tag v-if="row.isBase" type="success">基本单位</el-tag><el-button v-else link type="primary" @click="setBase(row)">设为基本</el-button></template></el-table-column>
                   <el-table-column label="状态" width="80"><template #default="{ row }"><el-tag :type="row.enabled ? 'success' : 'info'">{{ row.enabled ? '启用' : '停用' }}</el-tag></template></el-table-column>
                   <el-table-column label="操作" width="120"><template #default="{ row }"><el-button link :disabled="row.isBase" @click="row.enabled = !row.enabled">{{ row.enabled ? '停用' : '启用' }}</el-button><el-button link type="danger" @click="removeUnit(row)">删除</el-button></template></el-table-column>
                 </el-table>
+                <div class="mobile-only">
+                  <div v-for="row in form.units" :key="row.rowKey" class="master-card unit-card">
+                    <label>单位<el-select v-model="row.unitId" filterable placeholder="选择单位" class="full-width"><el-option v-for="item in units" :key="idOf(item)" :label="item.name" :value="idOf(item)" :disabled="form.units.some(other => other !== row && other.unitId === idOf(item))" /></el-select></label>
+                    <label>换算系数<el-input v-model="row.factor" :readonly="row.isBase" placeholder="正数，最多6位小数" /></label>
+                    <p>{{ row.isBase ? '基本单位' : '非基本单位' }} · {{ row.enabled ? '启用' : '停用' }}</p>
+                    <div class="master-card-actions"><el-button v-if="!row.isBase" @click="setBase(row)">设为基本</el-button><el-button :disabled="row.isBase" @click="row.enabled = !row.enabled">{{ row.enabled ? '停用' : '启用' }}</el-button><el-button type="danger" plain @click="removeUnit(row)">删除</el-button></div>
+                  </div>
+                </div>
                 <el-button class="add-unit" @click="addUnit">添加单位</el-button>
               </div>
             </el-form-item>
@@ -207,6 +248,7 @@ const detailLoading = ref(false)
 const saving = ref(false)
 const uploading = ref(false)
 const fileBusy = ref(false)
+const moreActionsVisible = ref(false)
 const errors = ref({})
 const saveError = ref('')
 const conflictVersion = ref(null)
@@ -250,6 +292,26 @@ const categoryMap = computed(() => {
   const walk = nodes => nodes.forEach(node => { map.set(idOf(node), node); walk(node.children || []) })
   walk(categories.value)
   return map
+})
+const categoryPaths = computed(() => {
+  const paths = new Map()
+  const walk = (nodes, parents = []) => nodes.forEach(node => {
+    const path = [...parents, node.name]
+    paths.set(idOf(node), path.join(' / '))
+    walk(node.children || [], path)
+  })
+  walk(categories.value)
+  return paths
+})
+function categoryPath(id) { return categoryPaths.value.get(id) || categoryName(id) }
+const mobileRows = computed(() => {
+  const result = []
+  const walk = (nodes, parents = []) => nodes.forEach(row => {
+    result.push({ row, path: parents.join(' / ') })
+    if (isCategory.value) walk(row.children || [], [...parents, row.name])
+  })
+  walk(rows.value)
+  return result
 })
 const brandMap = computed(() => new Map(brands.value.map(item => [idOf(item), item])))
 const parentOptions = computed(() => {
@@ -694,6 +756,27 @@ onUnmounted(invalidateSession)
 .master-editor-grid > :deep(.el-form-item) { min-width: 0; margin-bottom: 16px; }
 .master-editor-wide { grid-column: span 2; }
 .master-editor-full { grid-column: 1 / -1; min-width: 0; }
+.mobile-only { display: none; }
+@media (max-width: 767px) {
+  .desktop-only { display: none !important; }
+  .mobile-only { display: block; }
+  .master-search :deep(.el-form-item) { display: flex; margin-right: 0; }
+  .master-search :deep(.el-form-item__content), .master-search :deep(.el-input), .brand-select { width: 100%; }
+  .master-file-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+  .master-file-actions :deep(.el-button), .master-actions :deep(.el-button), .master-card-actions :deep(.el-button), .master-mobile-pagination :deep(.el-button) { margin-left: 0; }
+  .master-card { border: 1px solid var(--el-border-color); border-radius: 8px; padding: 12px; margin-bottom: 12px; overflow-wrap: anywhere; }
+  .master-card h3 { font-size: 18px; margin: 0 0 8px; }
+  .master-card p { margin: 4px 0; color: var(--el-text-color-secondary); line-height: 1.5; }
+  .master-card-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .master-card-actions :deep(.el-button + .el-button) { margin-left: 0; }
+  .master-mobile-pagination { display: flex; justify-content: space-between; align-items: center; gap: 8px; text-align: center; }
+  .unit-card label { display: block; margin-bottom: 12px; }
+  .unit-card label :deep(.el-select), .unit-card label :deep(.el-input) { margin-top: 4px; }
+  .master-editor-grid > :deep(.el-form-item) { display: block; }
+  .master-editor-grid > :deep(.el-form-item .el-form-item__label) { display: block; width: auto !important; text-align: left; }
+  .master-editor-grid > :deep(.el-form-item .el-form-item__content) { margin-left: 0 !important; }
+  .master-detail-footer { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+}
 @media (max-width: 1200px) { .master-editor-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 760px) { .master-editor-grid { grid-template-columns: minmax(0, 1fr); } .master-editor-wide { grid-column: 1 / -1; } }
 @media (max-width: 760px) { .master-layout { flex-direction: column; } .category-panel { width: 100%; box-sizing: border-box; max-height: 300px; } .master-table { width: 100%; box-sizing: border-box; } }

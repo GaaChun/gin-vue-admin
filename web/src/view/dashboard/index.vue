@@ -14,7 +14,7 @@
           v-for="item in recentVisits"
           :key="item.id"
           type="button"
-          class="truncate rounded-lg border border-slate-100 bg-white px-3 py-3 text-left text-sm text-slate-700 hover:border-[var(--el-color-primary)] hover:text-[var(--el-color-primary)] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+          class="min-h-11 min-w-0 break-words rounded-lg border border-slate-100 bg-white px-3 py-3 text-left text-sm text-slate-700 hover:border-[var(--el-color-primary)] hover:text-[var(--el-color-primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--el-color-primary)] sm:truncate dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
           @click="openRecentMenu(item)"
         >{{ item.title }}</button>
       </div>
@@ -41,7 +41,18 @@
         <el-alert v-if="chartError" :title="chartError" type="error" :closable="false" class="mt-4" />
         <el-skeleton v-else-if="chartLoading" :rows="5" animated />
         <el-empty v-else-if="!dashboard?.dailyEntries?.length" description="当月暂无录入数据" />
-        <VChart v-else :option="dailyOption" autoresize style="height: 360px" />
+        <template v-else>
+          <ul class="mt-4 space-y-3 md:hidden" aria-label="每日送货单录入量明细">
+            <li v-for="(entry, index) in dashboard.dailyEntries" :key="index" class="rounded-lg bg-slate-50 p-3 text-sm dark:bg-slate-800">
+              <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                <span class="min-w-0 break-all">{{ entry.userName || '未知用户' }}</span>
+                <strong class="ml-auto text-right">{{ entry.count }} 单</strong>
+              </div>
+              <div class="mt-1 text-slate-500 dark:text-slate-400">{{ entry.date }}</div>
+            </li>
+          </ul>
+          <VChart class="hidden md:block" :option="dailyOption" autoresize style="height: 360px" />
+        </template>
       </el-card>
       <el-card shadow="never" class="!rounded-xl">
         <h2 class="font-semibold">客户当月送货金额（{{ dashboard?.month || '当月' }}）</h2>
@@ -49,7 +60,15 @@
         <el-alert v-if="chartError" :title="chartError" type="error" :closable="false" class="mt-4" />
         <el-skeleton v-else-if="chartLoading" :rows="5" animated />
         <el-empty v-else-if="!dashboard?.customerAmounts?.length" description="当月暂无送货金额数据" />
-        <VChart v-else :option="customerOption" autoresize :style="{ height: `${Math.max(360, dashboard.customerAmounts.length * 32 + 80)}px` }" />
+        <template v-else>
+          <ul class="mt-4 space-y-3 md:hidden" aria-label="客户当月送货金额明细">
+            <li v-for="(row, index) in dashboard.customerAmounts" :key="index" class="rounded-lg bg-slate-50 p-3 text-sm dark:bg-slate-800">
+              <div class="break-all">{{ row.customerName || '未知客户' }}</div>
+              <div class="mt-1 break-all text-right font-semibold">¥ {{ row.amount }} 元</div>
+            </li>
+          </ul>
+          <VChart class="hidden md:block" :option="customerOption" autoresize :style="{ height: `${Math.max(360, dashboard.customerAmounts.length * 32 + 80)}px` }" />
+        </template>
       </el-card>
     </section>
   </main>

@@ -3,6 +3,7 @@
     :model-value="modelValue"
     title="选择物料"
     width="94%"
+    class="material-picker-dialog"
     :close-on-click-modal="false"
     :close-on-press-escape="!loading"
     :show-close="!loading"
@@ -55,12 +56,23 @@
           <el-table-column prop="name" label="物料名称" min-width="140" show-overflow-tooltip />
           <el-table-column prop="specification" label="规格" min-width="120" show-overflow-tooltip />
         </el-table>
+        <div class="picker-mobile-list" data-testid="candidate-cards">
+          <label v-for="row in candidates" :key="idOf(row)" class="picker-card" :class="{ 'is-checked': candidateSelectionIds.has(idOf(row)) }">
+            <input type="checkbox" :checked="candidateSelectionIds.has(idOf(row))" :disabled="loading" @change="toggleMobileSelection(candidateTable, row, $event.target.checked)">
+            <span class="picker-card-content">
+              <strong>{{ row.name || '未命名物料' }}</strong>
+              <span>编号：{{ row.code || '—' }}</span>
+              <span>规格：{{ row.specification || '—' }}</span>
+            </span>
+          </label>
+          <p v-if="!candidates.length" class="picker-empty">没有匹配的候选物料，请调整搜索或类别。</p>
+        </div>
       </section>
       <div class="picker-transfer" aria-label="物料移入移回操作">
-        <el-button data-testid="move-all-right" aria-label="全部移入" title="全部移入当前可见候选" :disabled="loading || !candidates.length" @click="moveAllRight">&gt;&gt;</el-button>
-        <el-button data-testid="move-right" aria-label="勾选移入" title="移入勾选候选" :disabled="loading || !candidateSelection.length" @click="moveRight">&gt;</el-button>
-        <el-button data-testid="move-left" aria-label="勾选移回" title="移回勾选物料" :disabled="loading || !selectedSelection.length" @click="moveLeft">&lt;</el-button>
-        <el-button data-testid="move-all-left" aria-label="全部移回" title="全部移回当前可见已选" :disabled="loading || !visibleSelected.length" @click="moveAllLeft">&lt;&lt;</el-button>
+        <el-button data-testid="move-all-right" aria-label="全部移入" title="全部移入当前可见候选" :disabled="loading || !candidates.length" @click="moveAllRight"><span class="picker-desktop-label">&gt;&gt;</span><span class="picker-mobile-label">移入当前候选</span></el-button>
+        <el-button data-testid="move-right" aria-label="勾选移入" title="移入勾选候选" :disabled="loading || !candidateSelection.length" @click="moveRight"><span class="picker-desktop-label">&gt;</span><span class="picker-mobile-label">移入勾选</span></el-button>
+        <el-button data-testid="move-left" aria-label="勾选移回" title="移回勾选物料" :disabled="loading || !selectedSelection.length" @click="moveLeft"><span class="picker-desktop-label">&lt;</span><span class="picker-mobile-label">移回勾选</span></el-button>
+        <el-button data-testid="move-all-left" aria-label="全部移回" title="全部移回当前可见已选" :disabled="loading || !visibleSelected.length" @click="moveAllLeft"><span class="picker-desktop-label">&lt;&lt;</span><span class="picker-mobile-label">移回当前已选</span></el-button>
       </div>
       <section class="picker-panel picker-selected" data-testid="picker-selected">
         <div class="picker-heading">
@@ -94,6 +106,17 @@
           <el-table-column prop="name" label="物料名称" min-width="140" show-overflow-tooltip />
           <el-table-column prop="specification" label="规格" min-width="120" show-overflow-tooltip />
         </el-table>
+        <div class="picker-mobile-list" data-testid="selected-cards">
+          <label v-for="row in visibleSelected" :key="idOf(row)" class="picker-card" :class="{ 'is-checked': selectedSelectionIds.has(idOf(row)) }">
+            <input type="checkbox" :checked="selectedSelectionIds.has(idOf(row))" :disabled="loading" @change="toggleMobileSelection(selectedTable, row, $event.target.checked)">
+            <span class="picker-card-content">
+              <strong>{{ row.name || '未命名物料' }}</strong>
+              <span>编号：{{ row.code || '—' }}</span>
+              <span>规格：{{ row.specification || '—' }}</span>
+            </span>
+          </label>
+          <p v-if="!visibleSelected.length" class="picker-empty">没有匹配的已选物料。</p>
+        </div>
       </section>
     </div>
     <template #footer>
@@ -185,6 +208,9 @@ function candidateSelectionChanged(rows) {
 function selectedSelectionChanged(rows) {
   if (!props.loading) selectedSelection.value = rows
 }
+function toggleMobileSelection(table, row, checked) {
+  if (!props.loading) table?.toggleRowSelection(row, checked)
+}
 function candidateRowClass({ row }) {
   return candidateSelectionIds.value.has(idOf(row)) ? 'picker-checked-row' : ''
 }
@@ -240,13 +266,32 @@ function confirm() {
 .picker-panel :deep(.picker-checked-row) { --el-table-tr-bg-color: var(--el-color-primary-light-9); }
 .picker-panel :deep(.el-table .el-checkbox__inner) { width: 16px; height: 16px; }
 .picker-panel :deep(.el-table .el-checkbox__inner::after) { width: 4px; height: 8px; left: 50%; top: 50%; }
+.picker-mobile-list { display: none; }
+.picker-mobile-label { display: none; }
 @media (max-width: 900px) {
   .picker-layout { gap: 8px; grid-template-columns: minmax(0, 1fr) 44px minmax(0, 1fr); }
   .picker-panel { padding: 8px; }
   .picker-transfer .el-button { width: 44px; }
 }
-@media (max-width: 600px) {
-  .picker-layout { grid-template-columns: minmax(0, 1fr); }
-  .picker-transfer { flex-direction: row; justify-content: center; }
+@media (max-width: 767px) {
+  :global(.material-picker-dialog.el-dialog) { width: 100% !important; height: 100dvh; max-height: 100dvh; margin: 0; display: flex; flex-direction: column; border-radius: 0; }
+  :global(.material-picker-dialog .el-dialog__body) { flex: 1; min-height: 0; overflow-y: auto; }
+  :global(.material-picker-dialog .el-dialog__footer) { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+  .picker-layout { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .picker-panel { padding: 12px; }
+  .picker-panel :deep(.el-table) { display: none; }
+  .picker-panel :deep(.el-input__wrapper), .picker-panel :deep(.el-select__wrapper) { min-height: 44px; }
+  .picker-panel :deep(.el-input__inner), .picker-panel :deep(.el-select__placeholder) { font-size: 16px; }
+  .picker-mobile-list { display: grid; gap: 8px; }
+  .picker-mobile-label { display: inline; }
+  .picker-desktop-label { display: none; }
+  .picker-card { display: flex; align-items: flex-start; gap: 12px; min-height: 44px; padding: 12px; border: 1px solid var(--el-border-color); border-radius: var(--el-border-radius-base); cursor: pointer; }
+  .picker-card.is-checked { border-color: var(--el-color-primary); background: var(--el-color-primary-light-9); }
+  .picker-card input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--el-color-primary); flex: none; }
+  .picker-card-content { display: grid; min-width: 0; gap: 4px; overflow-wrap: anywhere; font-size: 14px; color: var(--el-text-color-regular); }
+  .picker-card-content strong { font-size: 16px; color: var(--el-text-color-primary); }
+  .picker-empty { margin: 0; padding: 16px 0; color: var(--el-text-color-secondary); font-size: 14px; }
+  .picker-transfer { flex-direction: row; flex-wrap: wrap; justify-content: center; }
+  .picker-transfer .el-button { width: auto; min-width: var(--gva-mobile-button-height); }
 }
 </style>

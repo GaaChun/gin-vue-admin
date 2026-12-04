@@ -1,6 +1,6 @@
 <template>
   <div v-click-outside="closeOnOutside" class="material-filter">
-    <el-popover :visible="open" :trigger="[]" :trigger-keys="[]" placement="bottom-start" :width="360" @after-enter="focusSearch" @after-leave="closing = false">
+    <el-popover :visible="open" :trigger="[]" :trigger-keys="[]" placement="bottom-start" width="min(360px, calc(100vw - 24px))" @after-enter="focusSearch" @after-leave="closing = false">
       <template #reference>
         <div class="material-filter-reference">
           <el-tooltip :disabled="open || !selectedMaterials.length" :trigger-keys="[]" :show-after="200" placement="top" popper-class="material-filter-selection-tooltip">
@@ -107,4 +107,10 @@ function clearSelection() { emit('update:modelValue', []) }
 .material-filter-label small { color: var(--el-text-color-secondary); font-size: 12px; }
 .material-filter-check { flex-shrink: 0; color: var(--el-color-primary); font-weight: 700; }
 .material-filter-empty { padding: 24px 0; text-align: center; color: var(--el-text-color-secondary); }
+@media (max-width: 767px) {
+  .material-filter { width: 100%; }
+  .material-filter-actions { flex-wrap: wrap; gap: 8px; }
+  .material-filter-actions button { min-height: var(--gva-mobile-button-height); }
+  .material-filter-option { min-height: 44px; }
+}
 </style>

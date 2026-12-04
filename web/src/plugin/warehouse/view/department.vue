@@ -1,14 +1,14 @@
 <template>
   <div class="py-2 warehouse-department">
     <template v-if="!editing">
-      <el-form :inline="true" :model="search" @submit.prevent="query">
+      <el-form class="department-search" :inline="true" :model="search" @submit.prevent="query">
         <el-form-item label="关键词"><el-input v-model="search.keyword" clearable placeholder="部门名称 / 任一助记符" @keyup.enter="query" /></el-form-item>
         <el-form-item><el-button type="primary" @click="query">查询</el-button><el-button @click="resetSearch">重置</el-button></el-form-item>
       </el-form>
       <el-alert v-if="pageError" :title="pageError" type="error" :closable="false" show-icon />
       <div class="gva-table-box">
         <div class="gva-btn-list"><el-button type="primary" @click="openEditor()">新建部门</el-button><el-button :loading="loading" @click="load">刷新</el-button></div>
-        <el-table v-loading="loading" :data="rows" :row-key="idOf" :row-class-name="rowClassName" border @row-click="toggleRow" @row-dblclick="openEditor">
+        <el-table v-loading="loading" class="department-desktop-list" :data="rows" :row-key="idOf" :row-class-name="rowClassName" border @row-click="toggleRow" @row-dblclick="openEditor">
           <el-table-column type="index" label="序号" width="70" :index="index => pageSequenceNumber(index, page, pageSize)" />
           <el-table-column prop="name" label="部门名称" min-width="180" show-overflow-tooltip />
           <el-table-column prop="mnemonic" label="助记符" min-width="180" show-overflow-tooltip />
@@ -19,7 +19,23 @@
           <el-table-column prop="version" label="版本" width="75" />
           <el-table-column label="操作" width="140" fixed="right"><template #default="{ row }"><el-button link type="primary" @click="openEditor(row)">编辑</el-button><el-button link type="danger" @click="remove(row)">删除</el-button></template></el-table-column>
         </el-table>
-        <div class="gva-pagination"><el-pagination v-model:current-page="page" v-model:page-size="pageSize" :page-sizes="[10, 20, 50, 100]" :total="total" layout="total, sizes, prev, pager, next, jumper" @current-change="load" @size-change="query" /></div>
+        <div v-loading="loading" class="department-mobile-list">
+          <div v-if="!loading && !rows.length && !pageError" class="department-empty">暂无部门，请调整搜索条件或新建部门。</div>
+          <article v-for="row in rows" :key="idOf(row)" class="department-card">
+            <h3>{{ row.name }}</h3>
+            <p>助记符：{{ row.mnemonic || '—' }}</p>
+            <p>修改时间：{{ displayTime(row.UpdatedAt || row.updatedAt) }}</p>
+            <div class="department-card-actions">
+              <el-button type="primary" @click="openEditor(row)">编辑</el-button>
+              <el-button type="danger" plain @click="remove(row)">删除</el-button>
+            </div>
+          </article>
+        </div>
+        <div class="gva-pagination department-desktop-list"><el-pagination v-model:current-page="page" v-model:page-size="pageSize" :page-sizes="[10, 20, 50, 100]" :total="total" layout="total, sizes, prev, pager, next, jumper" @current-change="load" @size-change="query" /></div>
+        <div class="department-mobile-pagination">
+          <span>共 {{ total }} 条</span>
+          <el-pagination v-model:current-page="page" :page-size="pageSize" :total="total" :pager-count="3" layout="prev, pager, next" @current-change="load" />
+        </div>
       </div>
     </template>
     <div v-else v-loading="detailLoading" class="gva-table-box department-editor">
@@ -27,7 +43,7 @@
       <el-alert v-if="saveError" :title="saveError" type="error" :closable="false" show-icon>
         <template v-if="conflictVersion" #default>服务器当前版本为 {{ conflictVersion }}，本地修改已保留。<el-button link type="primary" @click="reloadDetail">重新载入最新版本（放弃本地修改）</el-button></template>
       </el-alert>
-      <el-form :model="form" label-width="90px" @submit.prevent="save">
+      <el-form class="department-editor-form" :model="form" label-width="90px" @submit.prevent="save">
         <el-form-item label="部门名称" required :error="errors.name"><el-input v-model="form.name" maxlength="100" show-word-limit /></el-form-item>
         <el-form-item label="助记符" :error="errors.mnemonic"><el-input v-model="form.mnemonic" maxlength="100" show-word-limit /><div class="text-sm text-gray-500">可录入多个助记符，以逗号、中文逗号、分号或空白分隔；任一项均可查询。</div></el-form-item>
       </el-form>
@@ -36,7 +52,7 @@
         <el-descriptions-item label="创建人">{{ userName(audit.createdBy) }}</el-descriptions-item><el-descriptions-item label="创建时间">{{ displayTime(audit.CreatedAt || audit.createdAt) }}</el-descriptions-item>
         <el-descriptions-item label="修改人">{{ userName(audit.updatedBy) }}</el-descriptions-item><el-descriptions-item label="修改时间">{{ displayTime(audit.UpdatedAt || audit.updatedAt) }}</el-descriptions-item>
       </el-descriptions>
-      <div class="mt-4"><el-button :disabled="saving" @click="closeEditor">返回列表</el-button><el-button type="primary" :loading="saving" :disabled="detailLoading" @click="save">保存</el-button></div>
+      <div class="mt-4 department-editor-actions"><el-button :disabled="saving" @click="closeEditor">返回列表</el-button><el-button type="primary" :loading="saving" :disabled="detailLoading" @click="save">保存</el-button></div>
     </div>
   </div>
 </template>
@@ -231,4 +247,27 @@ restoreList(); load(); loadUsers(); initializeEditor()
 .department-editor { max-width: 900px; }
 .department-editor h3 { margin-bottom: 20px; }
 .department-editor .el-alert { margin-bottom: 16px; }
+.department-mobile-list, .department-mobile-pagination { display: none; }
+@media (max-width: 991px) {
+  .department-desktop-list { display: none; }
+  .department-mobile-list { display: grid; gap: 12px; min-height: 48px; }
+  .department-search :deep(.el-form-item) { display: flex; margin-right: 0; }
+  .department-search :deep(.el-form-item__content) { flex: 1; min-width: 0; }
+  .department-search :deep(.el-input__inner), .department-editor :deep(.el-input__inner) { font-size: 16px; }
+  .department-card { min-width: 0; padding: 12px; border: 1px solid var(--el-border-color); border-radius: 8px; }
+  .department-card h3 { margin: 0 0 8px; font-size: 18px; overflow-wrap: anywhere; }
+  .department-card p { margin: 4px 0; color: var(--el-text-color-regular); overflow-wrap: anywhere; }
+  .department-card-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .department-card-actions :deep(.el-button + .el-button) { margin-left: 0; }
+  .department-empty { padding: 20px 12px; color: var(--el-text-color-secondary); text-align: center; }
+  .department-mobile-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 16px; }
+  .department-mobile-pagination :deep(.el-pagination button), .department-mobile-pagination :deep(.el-pager li) { min-width: var(--gva-mobile-button-height); height: var(--gva-mobile-button-height); }
+  .department-editor-form :deep(.el-form-item) { display: block; }
+  .department-editor-form :deep(.el-form-item__label) { display: block; width: auto !important; text-align: left; }
+  .department-editor-form :deep(.el-form-item__content) { margin-left: 0 !important; }
+  .department-editor :deep(.el-descriptions__table), .department-editor :deep(.el-descriptions__body), .department-editor :deep(.el-descriptions__table tbody), .department-editor :deep(.el-descriptions__table tr), .department-editor :deep(.el-descriptions__cell) { display: block; width: 100%; }
+  .department-editor :deep(.el-descriptions__cell) { overflow-wrap: anywhere; }
+  .department-editor-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-bottom: env(safe-area-inset-bottom); }
+  .department-editor-actions :deep(.el-button + .el-button) { margin-left: 0; }
+}
 </style>

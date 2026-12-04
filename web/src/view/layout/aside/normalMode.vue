@@ -3,7 +3,7 @@
     class="relative h-full bg-white text-slate-700 dark:text-slate-300 dark:bg-slate-900 shadow dark:shadow-gray-700"
     :class="isCollapse ? '' : '  px-2'"
     :style="{
-      width: layoutSideWidth + 'px'
+      width: device === 'mobile' ? '100%' : layoutSideWidth + 'px'
     }"
   >
     <el-scrollbar>
@@ -25,6 +25,7 @@
       </el-menu>
     </el-scrollbar>
     <div
+      v-if="device !== 'mobile'"
       class="absolute bottom-8 right-2 w-8 h-8 bg-gray-50 dark:bg-slate-800 flex items-center justify-center rounded cursor-pointer"
       :class="isCollapse ? 'right-0 left-0 mx-auto' : 'right-2'"
       @click="toggleCollapse"
@@ -52,6 +53,7 @@
   defineOptions({
     name: 'GvaAside'
   })
+  const emit = defineEmits(['select'])
   const route = useRoute()
   const router = useRouter()
   const routerStore = useRouterStore()
@@ -74,7 +76,7 @@
 
   watchEffect(() => {
     if (device.value === 'mobile') {
-      isCollapse.value = true
+      isCollapse.value = false
     } else {
       isCollapse.value = false
     }
@@ -83,6 +85,7 @@
   provide('isCollapse', isCollapse)
 
   const selectMenuItem = (index) => {
+    if (device.value === 'mobile') emit('select')
     const query = {}
     const params = {}
     routerStore.routeMap[index]?.parameters &&
