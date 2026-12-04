@@ -1879,6 +1879,8 @@ watch(() => [route.query.whDelivery, route.query.whId, route.query.whNew, route.
 .delivery-line-sheet-footer button:disabled { opacity: .55; }
 .delivery-more-toggle { display: none; }
 .delivery-secondary-actions { display: contents; }
+.delivery-list-toolbar, .delivery-detail-navigation, .delivery-detail-actions, .editor-tool-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.delivery-list-toolbar :deep(.el-button), .delivery-detail-navigation :deep(.el-button), .delivery-detail-actions :deep(.el-button), .editor-tool-actions :deep(.el-button) { margin-left: 0; }
 .delivery-status { font-size: 16px; }
 .delivery-page :deep(.el-table) { font-size: 14px; }
 .delivery-filters :deep(.delivery-date-range) { width: 270px; }

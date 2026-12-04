@@ -72,6 +72,9 @@
     display: flex;
     align-items: center;
     justify-content: center;
+    appearance: none;
+    background: transparent;
+    color: inherit;
     border: 1px solid var(--el-border-color);
     border-radius: 50%;
     box-shadow: var(--el-box-shadow-light);
@@ -81,9 +84,6 @@
     .header-tool {
       width: var(--gva-mobile-button-height);
       height: var(--gva-mobile-button-height);
-      appearance: none;
-      background: transparent;
-      color: inherit;
       box-shadow: none;
     }
   }

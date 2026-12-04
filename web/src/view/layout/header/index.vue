@@ -55,7 +55,7 @@
     <div class="ml-2 flex shrink-0 items-center gap-2">
       <tools v-if="!isMobile" />
       <el-dropdown :trigger="isMobile ? 'click' : 'hover'">
-        <button type="button" class="flex justify-center items-center h-full w-full" :class="{ 'mobile-account': isMobile }" aria-label="账户菜单">
+        <button type="button" class="header-account flex justify-center items-center h-full w-full" :class="{ 'mobile-account': isMobile }" aria-label="账户菜单">
           <span
             class="cursor-pointer flex justify-center items-center text-black dark:text-gray-100"
           >
@@ -144,17 +144,23 @@
     height: calc(4rem + env(safe-area-inset-top));
     padding-top: env(safe-area-inset-top);
   }
-
-  .mobile-header-button, .mobile-account {
-    min-width: 44px;
-    min-height: 44px;
+  .header-account {
     appearance: none;
     background: transparent;
     border: 0;
     color: inherit;
   }
 
+  .mobile-header-button, .mobile-account {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
   .mobile-header-button {
+    appearance: none;
+    background: transparent;
+    border: 0;
+    color: inherit;
     display: inline-flex;
     align-items: center;
     justify-content: center;
