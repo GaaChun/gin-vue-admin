@@ -548,7 +548,21 @@ async function mountEditableDelivery(status = 'draft') {
     throw new Error(`Unexpected request: ${url}`)
   })
   wrapper = mount(Delivery, { global: { stubs: {
-    'el-table': { name: 'DeliveryTableStub', props: ['data'], template: '<div><slot /></div>' },
+    'el-table': {
+      name: 'DeliveryTableStub', props: ['data'], emits: ['selection-change'],
+      data: () => ({ selection: [] }),
+      methods: {
+        toggleRowSelection(row, checked) {
+          this.selection = checked ? [...this.selection, row] : this.selection.filter(selected => selected !== row)
+          this.$emit('selection-change', this.selection)
+        },
+        clearSelection() {
+          this.selection = []
+          this.$emit('selection-change', this.selection)
+        }
+      },
+      template: '<div><slot /></div>'
+    },
     'el-table-column': { template: '<div />' },
     'el-drawer': { props: ['modelValue'], template: '<div v-if="modelValue"><slot /></div>' },
     'el-dialog': { props: ['modelValue'], template: '<div v-if="modelValue"><slot /><slot name="footer" /></div>' }
@@ -1745,7 +1759,7 @@ it('checks compact mobile lines locally, applies an edit and continues without s
   expect(mobile.text()).toContain('没有符合条件的明细')
   await mobile.get('input[type="search"]').setValue('')
   await entryMode.setValue(true)
-  expect(mobile.find('input[type="checkbox"]').exists()).toBe(false)
+  expect(mobile.find('input[aria-label^="核对第"]').exists()).toBe(false)
   await lines()[0].get('button').trigger('click')
   const sheet = () => wrapper.get('.delivery-line-sheet')
   await sheet().get('[data-line-number="quantity"]').setValue('3.1250')
@@ -1771,6 +1785,31 @@ it('checks compact mobile lines locally, applies an edit and continues without s
     { id: 1, quantity: '-3.125', unitPrice: '3.36', amount: '-10.5' },
     { id: 2, quantity: '1' }
   ])
+})
+
+it('removes only entry-mode selections after confirming, without saving or changing other checkmarks', async () => {
+  const state = await mountEditableDelivery()
+  state.rows.push({ ...state.rows[0], rowKey: 'third', id: 3, materialName: '保留物料' })
+  await flushPromises()
+  const mobile = wrapper.get('.delivery-mobile-details')
+  const [checkMode, entryMode] = wrapper.get('[role="radiogroup"][aria-label="明细模式"]').findAll('input')
+  await mobile.get('input[aria-label="核对第 3 行"]').setValue(true)
+  await entryMode.setValue(true)
+  expect(mobile.get('input[aria-label="选择第 3 行"]').element.checked).toBe(false)
+  await mobile.get('input[aria-label="选择第 1 行"]').setValue(true)
+  await mobile.get('input[aria-label="选择第 2 行"]').setValue(true)
+  expect(wrapper.find('.delivery-line-sheet').exists()).toBe(false)
+  const remove = mobile.findAll('el-button').find(button => button.text() === '移除所选（2）')
+  ElMessageBox.confirm.mockRejectedValueOnce('cancel')
+  await remove.trigger('click')
+  await flushPromises()
+  expect(mobile.findAll('input[aria-label^="选择第"]').filter(input => input.element.checked)).toHaveLength(2)
+  await remove.trigger('click')
+  await flushPromises()
+  expect(mobile.findAll('.delivery-mobile-line').map(line => line.get('strong').text())).toEqual(['1. 保留物料'])
+  expect(mocks.request.mock.calls.some(([{ url }]) => /\/(delete|update)$/.test(url))).toBe(false)
+  await checkMode.setValue(true)
+  expect(mobile.get('input[aria-label="核对第 1 行"]').element.checked).toBe(true)
 })
 
 it('honors visible mobile detail fields and leaves reviewed lines checkable but read-only', async () => {

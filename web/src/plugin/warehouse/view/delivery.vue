@@ -110,7 +110,9 @@
 
     <div v-if="detailRoute" v-loading="editorLoading" class="delivery-detail-page">
       <header class="delivery-detail-heading">
-        <button type="button" class="delivery-mobile-back" :disabled="editorLoading || saving || actionLoading || rowsLoading || reserving" @click="closeEditor">返回列表</button>
+        <button type="button" class="delivery-mobile-back" aria-label="返回列表" title="返回列表" :disabled="editorLoading || saving || actionLoading || rowsLoading || reserving" @click="closeEditor">
+          <el-icon aria-hidden="true"><ArrowLeft /></el-icon>
+        </button>
         <h2>{{ idOf(note) ? '送货单详情' : '新建送货单' }}</h2>
         <div class="delivery-detail-heading-actions">
           <el-tag v-if="idOf(note)" class="delivery-status" effect="dark" size="large" :type="statusType(note.status)">{{ statusLabel(note.status) }}</el-tag>
@@ -164,7 +166,7 @@
             <button type="button" class="delivery-more-toggle" :aria-expanded="editorActionsOpen" aria-controls="delivery-editor-secondary" @click="editorActionsOpen = !editorActionsOpen">更多操作</button>
             <div id="delivery-editor-secondary" class="delivery-secondary-actions">
             <el-button :disabled="!canEdit || !optionsReady" @click="openQuickMaterialCreate">新建物料并添加</el-button>
-            <el-button type="danger" :disabled="!canEdit || !selectedDetailRows.length" @click="removeSelectedRows">移除所选</el-button>
+            <el-button class="delivery-desktop-remove" type="danger" :disabled="!canEdit || !selectedDetailRows.length" @click="removeSelectedRows">移除所选</el-button>
             </div>
           </div>
           <span class="editor-hint">数量、单价最多4位小数，金额最多2位小数，均可为负数；Enter / Tab 前进，Shift+Enter / Shift+Tab 返回。</span>
@@ -212,7 +214,8 @@
             <div class="delivery-mobile-line-toolbar">
               <strong>明细 {{ mobileCheckRows.length }} 行</strong>
               <span v-if="!mobileEditing" class="delivery-mobile-progress">本次已核 {{ mobileCheckedCount }}/{{ mobileCheckRows.length }}</span>
-              <span v-else class="delivery-mobile-progress">点选明细进行编辑</span>
+              <el-button v-else-if="selectedDetailKeys.size" plain type="danger" :disabled="!canEdit" @click="removeSelectedRows">移除所选（{{ selectedDetailKeys.size }}）</el-button>
+              <span v-else class="delivery-mobile-progress">勾选移除 · 点行编辑</span>
             </div>
             <div class="delivery-mobile-line-filters">
               <input v-model="mobileLineSearch" type="search" aria-label="搜索明细" placeholder="品名、编码、规格、备注" />
@@ -226,8 +229,9 @@
           </div>
           <p v-if="!mobileVisibleRows.length" class="delivery-mobile-empty">{{ mobileCheckRows.length ? '没有符合条件的明细' : '暂无明细' }}</p>
           <div v-for="{ row, index } in mobileVisibleRows" :key="row.rowKey" class="delivery-mobile-line">
-            <label v-if="!mobileEditing" class="delivery-mobile-line-check">
-              <input type="checkbox" :aria-label="`核对第 ${index + 1} 行`" :checked="mobileLineChecked(row)" @change="markMobileLine(row, $event.target.checked)" />
+            <label class="delivery-mobile-line-check">
+              <input v-if="mobileEditing" type="checkbox" :aria-label="`选择第 ${index + 1} 行`" :disabled="!canEdit" :checked="selectedDetailKeys.has(row.rowKey)" @change="selectMobileLine(row, $event.target.checked)" />
+              <input v-else type="checkbox" :aria-label="`核对第 ${index + 1} 行`" :checked="mobileLineChecked(row)" @change="markMobileLine(row, $event.target.checked)" />
             </label>
             <component :is="mobileEditing ? 'button' : 'div'" v-bind="mobileEditing ? { type: 'button', disabled: !canEdit } : {}" class="delivery-mobile-line-body" @click="mobileEditing && openMobileLine(row)">
               <span class="delivery-mobile-line-main">
@@ -304,7 +308,6 @@
           </el-form-item>
         </el-form>
         <div v-if="mobileDraftExisting" class="delivery-line-sheet-actions">
-          <label class="delivery-line-sheet-choice"><input type="checkbox" :disabled="!canEdit" :checked="selectedDetailRows.some(row => row.rowKey === mobileLineDraft.rowKey)" @change="selectMobileLine($event.target.checked)" /> 批量选择</label>
           <el-button :disabled="!canEdit || mobileDraftIndex === 0" @click="moveMobileLine(-1)">上移</el-button>
           <el-button :disabled="!canEdit || mobileDraftIndex === displayRows.length - 1" @click="moveMobileLine(1)">下移</el-button>
           <el-button type="danger" :disabled="!canEdit" @click="removeMobileLine">移除</el-button>
@@ -358,6 +361,7 @@
 <script setup>
 import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, reactive, ref, useId, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { ArrowLeft } from '@element-plus/icons-vue'
 import { useRoute, useRouter } from 'vue-router'
 import DeliveryMaterialPicker from '../components/delivery-material-picker.vue'
 import MaterialFilter from '../components/material-filter.vue'
@@ -536,6 +540,7 @@ let quickMaterialMnemonicSequence = 0
 const rows = ref([])
 const detailTable = ref()
 const selectedDetailRows = ref([])
+const selectedDetailKeys = computed(() => new Set(selectedDetailRows.value.map(row => row.rowKey)))
 const activeRowKey = ref('')
 const draggedRowKey = ref('')
 const dragTargetKey = ref('')
@@ -629,8 +634,8 @@ function closeMobileLine(done) {
   mobileLineDraft.value = null
   done?.()
 }
-function selectMobileLine(checked) {
-  if (mobileDraftExisting.value) detailTable.value?.toggleRowSelection(mobileDraftExisting.value, checked)
+function selectMobileLine(row, checked) {
+  if (canEdit.value) detailTable.value?.toggleRowSelection(row, checked)
 }
 function moveMobileLine(offset) {
   if (mobileDraftExisting.value) moveDetailRow(mobileDraftExisting.value, offset)
@@ -1288,7 +1293,7 @@ function openMaterialSelect(row) {
 function detailRowClass({ row }) {
   return [
     activeRowKey.value === row.rowKey ? 'delivery-editing-row' : '',
-    selectedDetailRows.value.some((selected) => selected.rowKey === row.rowKey) ? 'delivery-selected-row' : '',
+    selectedDetailKeys.value.has(row.rowKey) ? 'delivery-selected-row' : '',
     draggedRowKey.value === row.rowKey ? 'delivery-drag-source' : '',
     dragTargetKey.value === row.rowKey ? `delivery-drop-${dragPosition.value}` : ''
   ].filter(Boolean).join(' ')
@@ -1373,9 +1378,10 @@ function handleEditorPointerDown(event) {
 }
 async function removeSelectedRows() {
   if (!canEdit.value || !selectedDetailRows.value.length) return
-  const keys = new Set(selectedDetailRows.value.map((row) => row.rowKey))
+  const keys = selectedDetailKeys.value
   if (!(await confirm(`确定移除选中的 ${keys.size} 行物料明细？保存后生效。`, '移除确认'))) return
   rows.value = rows.value.filter((row) => !keys.has(row.rowKey))
+  for (const key of keys) mobileChecks.delete(key)
   if (keys.has(activeRowKey.value)) activeRowKey.value = ''
   selectedDetailRows.value = []
   detailTable.value?.clearSelection?.()
@@ -1866,7 +1872,6 @@ watch(() => [route.query.whDelivery, route.query.whId, route.query.whNew, route.
 .delivery-line-sheet-numbers input[aria-invalid="true"] { border-color: var(--el-color-danger); }
 .delivery-line-sheet-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .delivery-line-sheet-actions :deep(.el-button) { margin-left: 0; }
-.delivery-line-sheet-choice { display: inline-flex; align-items: center; min-height: var(--gva-mobile-button-height, 32px); gap: 4px; font-size: var(--gva-mobile-button-font-size, 13px); }
 .delivery-line-sheet-footer { position: sticky; bottom: 0; padding-top: 8px; margin-top: 8px; background: var(--el-bg-color); }
 .delivery-line-sheet-number button, .delivery-line-sheet-footer button { min-height: var(--gva-mobile-button-height, 32px); padding: 4px 8px; border: 1px solid var(--el-border-color); border-radius: 4px; background: var(--el-bg-color); color: var(--el-text-color-primary); font: inherit; font-size: var(--gva-mobile-button-font-size, 13px); font-weight: 400; }
 .delivery-line-sheet-number button { align-self: end; margin-bottom: 6px; }
@@ -1970,7 +1975,7 @@ watch(() => [route.query.whDelivery, route.query.whId, route.query.whNew, route.
   .editor-header:not(.is-mobile-open), .editor-tools:not(.is-mobile-editing), .editor-tools .editor-hint { display: none; }
   .editor-header { margin-top: 12px; }
   .editor-tools { position: static; margin-bottom: 4px; }
-  .delivery-mobile-back { display: inline-flex; align-items: center; min-height: var(--gva-mobile-button-height); padding: 0 4px; border: 0; color: var(--el-color-primary); background: transparent; font: inherit; font-size: var(--gva-mobile-button-font-size); font-weight: 400; }
+  .delivery-mobile-back { display: inline-grid; place-items: center; flex: none; width: var(--gva-mobile-button-height); height: var(--gva-mobile-button-height); padding: 0; border: 0; color: var(--el-color-primary); background: transparent; font-size: 18px; }
   .delivery-detail-heading { column-gap: 8px; row-gap: 4px; }
   .delivery-detail-heading h2 { font-size: 16px; }
   .delivery-detail-heading-actions { margin-left: 0; }
@@ -1978,6 +1983,7 @@ watch(() => [route.query.whDelivery, route.query.whId, route.query.whNew, route.
   .delivery-detail-footer { position: sticky; bottom: 0; z-index: 6; }
   .delivery-detail-footer.is-more-open { align-items: flex-start; max-height: 42dvh; overflow: auto; }
   .delivery-mobile-details { display: block; }
+  .editor-tool-actions .delivery-desktop-remove { display: none; }
   .delivery-mobile-line-tools { position: sticky; top: 0; z-index: 5; padding: 4px 0 6px; background: var(--el-bg-color); border-bottom: 1px solid var(--el-border-color); }
   .delivery-mobile-line-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: var(--gva-mobile-button-height); flex-wrap: wrap; }
   .delivery-mobile-line-filters { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; margin-top: 4px; }
