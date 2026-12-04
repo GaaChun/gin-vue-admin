@@ -147,6 +147,16 @@
           <el-form-item v-if="idOf(note)" label="审核时间"><el-input :model-value="displayTime(note.reviewedAt)" readonly /></el-form-item>
           <el-form-item v-if="idOf(note)" label="复审备注"><el-input :model-value="note.reReviewOpinion || '—'" type="textarea" autosize readonly /></el-form-item>
         </el-form>
+        <div v-if="!readonly" class="delivery-mobile-modes" role="radiogroup" aria-label="明细模式">
+          <label>
+            <input type="radio" :name="mobileModeGroup" :checked="!mobileEditing" @change="setMobileEditing(false)" />
+            <span>核对</span>
+          </label>
+          <label>
+            <input type="radio" :name="mobileModeGroup" :checked="mobileEditing" @change="setMobileEditing(true)" />
+            <span>录入</span>
+          </label>
+        </div>
         <div v-if="!readonly" class="editor-tools" :class="{ 'is-mobile-editing': mobileEditing }">
           <div class="editor-tool-actions" :class="{ 'is-more-open': editorActionsOpen }">
             <el-button :disabled="!canEdit" @click="addBlankRow">新增空行</el-button>
@@ -202,10 +212,7 @@
             <div class="delivery-mobile-line-toolbar">
               <strong>明细 {{ mobileCheckRows.length }} 行</strong>
               <span v-if="!mobileEditing" class="delivery-mobile-progress">本次已核 {{ mobileCheckedCount }}/{{ mobileCheckRows.length }}</span>
-              <div v-if="!readonly" class="delivery-mobile-modes" role="group" aria-label="明细操作模式">
-                <button type="button" :aria-pressed="!mobileEditing" @click="setMobileEditing(false)">核对</button>
-                <button type="button" :aria-pressed="mobileEditing" @click="setMobileEditing(true)">录入</button>
-              </div>
+              <span v-else class="delivery-mobile-progress">点选明细进行编辑</span>
             </div>
             <div class="delivery-mobile-line-filters">
               <input v-model="mobileLineSearch" type="search" aria-label="搜索明细" placeholder="品名、编码、规格、备注" />
@@ -349,7 +356,7 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, reactive, ref, useId, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useRoute, useRouter } from 'vue-router'
 import DeliveryMaterialPicker from '../components/delivery-material-picker.vue'
@@ -568,6 +575,7 @@ const displayRows = computed(() => {
 const readonly = computed(() => ['reviewed', 'reReviewed'].includes(note.value.status))
 const canEdit = computed(() => !readonly.value && !saving.value && !actionLoading.value && !editorLoading.value && !rowsLoading.value)
 const mobileHeaderOpen = ref(false)
+const mobileModeGroup = useId()
 const mobileEditMode = ref(false)
 const mobileEditing = computed(() => !readonly.value && mobileEditMode.value)
 const mobileLineSearch = ref('')
@@ -1843,7 +1851,7 @@ watch(() => [route.query.whDelivery, route.query.whId, route.query.whNew, route.
 .delivery-list-table { flex: 1; min-height: 0; }
 .delivery-mobile-list, .delivery-mobile-pagination { display: none; }
 .delivery-mobile-filter-toggle, .delivery-mobile-audit-toggle { display: none; }
-.delivery-mobile-details, .delivery-mobile-header { display: none; }
+.delivery-mobile-details, .delivery-mobile-header, .delivery-mobile-modes { display: none; }
 .delivery-line-sheet { max-height: 70dvh; overflow: auto; padding: 0 2px env(safe-area-inset-bottom); }
 .delivery-line-sheet-title { margin: 0 0 12px; overflow-wrap: anywhere; }
 .delivery-line-sheet :deep(.el-select) { width: 100%; }
@@ -1860,9 +1868,9 @@ watch(() => [route.query.whDelivery, route.query.whId, route.query.whNew, route.
 .delivery-line-sheet-actions :deep(.el-button) { margin-left: 0; }
 .delivery-line-sheet-choice { display: inline-flex; align-items: center; min-height: var(--gva-mobile-button-height, 32px); gap: 4px; font-size: var(--gva-mobile-button-font-size, 13px); }
 .delivery-line-sheet-footer { position: sticky; bottom: 0; padding-top: 8px; margin-top: 8px; background: var(--el-bg-color); }
-.delivery-line-sheet-number button, .delivery-line-sheet-footer button, .delivery-mobile-modes button { min-height: var(--gva-mobile-button-height, 32px); padding: 4px 8px; border: 1px solid var(--el-border-color); border-radius: 4px; background: var(--el-bg-color); color: var(--el-text-color-primary); font: inherit; font-size: var(--gva-mobile-button-font-size, 13px); font-weight: 400; }
+.delivery-line-sheet-number button, .delivery-line-sheet-footer button { min-height: var(--gva-mobile-button-height, 32px); padding: 4px 8px; border: 1px solid var(--el-border-color); border-radius: 4px; background: var(--el-bg-color); color: var(--el-text-color-primary); font: inherit; font-size: var(--gva-mobile-button-font-size, 13px); font-weight: 400; }
 .delivery-line-sheet-number button { align-self: end; margin-bottom: 6px; }
-.delivery-line-sheet-footer button:last-child, .delivery-mobile-modes button[aria-pressed="true"] { border-color: var(--el-color-primary); color: var(--el-color-white); background: var(--el-color-primary); }
+.delivery-line-sheet-footer button:last-child { border-color: var(--el-color-primary); color: var(--el-color-white); background: var(--el-color-primary); }
 .delivery-line-sheet-footer button:disabled { opacity: .55; }
 .delivery-more-toggle { display: none; }
 .delivery-secondary-actions { display: contents; }
@@ -1953,6 +1961,12 @@ watch(() => [route.query.whDelivery, route.query.whId, route.query.whNew, route.
   .delivery-mobile-header > span > span, .delivery-mobile-progress { color: var(--el-text-color-regular); font-size: 12px; }
   .delivery-mobile-header > span:nth-child(2) { max-width: 34vw; text-align: right; font-variant-numeric: tabular-nums; }
   .delivery-mobile-header > span:last-child { color: var(--el-color-primary); font-size: 12px; }
+  .delivery-mobile-modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 4px; box-shadow: inset 0 -1px var(--el-border-color-light); }
+  .delivery-mobile-modes label { position: relative; display: grid; cursor: pointer; }
+  .delivery-mobile-modes input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
+  .delivery-mobile-modes span { display: grid; place-items: center; min-height: var(--gva-mobile-button-height); border-bottom: 2px solid transparent; color: var(--el-text-color-regular); font-size: var(--gva-mobile-button-font-size); }
+  .delivery-mobile-modes input:checked + span { border-color: var(--el-color-primary); color: var(--el-text-color-primary); font-weight: 600; }
+  .delivery-mobile-modes input:focus-visible + span { outline: 2px solid var(--el-color-primary); outline-offset: -3px; }
   .editor-header:not(.is-mobile-open), .editor-tools:not(.is-mobile-editing), .editor-tools .editor-hint { display: none; }
   .editor-header { margin-top: 12px; }
   .editor-tools { position: static; margin-bottom: 4px; }
@@ -1965,9 +1979,7 @@ watch(() => [route.query.whDelivery, route.query.whId, route.query.whNew, route.
   .delivery-detail-footer.is-more-open { align-items: flex-start; max-height: 42dvh; overflow: auto; }
   .delivery-mobile-details { display: block; }
   .delivery-mobile-line-tools { position: sticky; top: 0; z-index: 5; padding: 4px 0 6px; background: var(--el-bg-color); border-bottom: 1px solid var(--el-border-color); }
-  .delivery-mobile-line-toolbar, .delivery-mobile-modes { display: flex; align-items: center; gap: 6px; }
-  .delivery-mobile-line-toolbar { min-height: var(--gva-mobile-button-height); flex-wrap: wrap; }
-  .delivery-mobile-modes { margin-left: auto; }
+  .delivery-mobile-line-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: var(--gva-mobile-button-height); flex-wrap: wrap; }
   .delivery-mobile-line-filters { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; margin-top: 4px; }
   .delivery-mobile-line { display: flex; min-height: 52px; border-bottom: 1px solid var(--el-border-color-lighter); }
   .delivery-mobile-line-check { flex: 0 0 44px; display: grid; place-items: center; min-height: 44px; }
