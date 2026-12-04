@@ -254,7 +254,6 @@ restoreList(); load(); loadUsers(); initializeEditor()
   .department-search :deep(.el-form-item) { display: flex; margin-right: 0; }
   .department-search :deep(.el-form-item__content) { flex: 1; min-width: 0; }
   .department-search :deep(.el-input__inner), .department-editor :deep(.el-input__inner) { font-size: 16px; }
-  .warehouse-department :deep(.el-button) { min-height: 44px; }
   .department-card { min-width: 0; padding: 12px; border: 1px solid var(--el-border-color); border-radius: 8px; }
   .department-card h3 { margin: 0 0 8px; font-size: 18px; overflow-wrap: anywhere; }
   .department-card p { margin: 4px 0; color: var(--el-text-color-regular); overflow-wrap: anywhere; }
@@ -262,7 +261,7 @@ restoreList(); load(); loadUsers(); initializeEditor()
   .department-card-actions :deep(.el-button + .el-button) { margin-left: 0; }
   .department-empty { padding: 20px 12px; color: var(--el-text-color-secondary); text-align: center; }
   .department-mobile-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 16px; }
-  .department-mobile-pagination :deep(.el-pagination button), .department-mobile-pagination :deep(.el-pager li) { min-width: 44px; height: 44px; }
+  .department-mobile-pagination :deep(.el-pagination button), .department-mobile-pagination :deep(.el-pager li) { min-width: var(--gva-mobile-button-height); height: var(--gva-mobile-button-height); }
   .department-editor-form :deep(.el-form-item) { display: block; }
   .department-editor-form :deep(.el-form-item__label) { display: block; width: auto !important; text-align: left; }
   .department-editor-form :deep(.el-form-item__content) { margin-left: 0 !important; }

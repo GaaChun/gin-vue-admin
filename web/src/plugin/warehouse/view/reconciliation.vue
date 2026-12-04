@@ -832,20 +832,19 @@ onBeforeUnmount(() => {
 @media (max-width: 680px) {
   .warehouse-reconciliation, .report-sidebar, .report-main, .report-search, .report-results { min-width: 0; box-sizing: border-box; }
   .report-filter-layout { flex-direction: column; }
-  .report-panel-expand { width: auto; height: 40px; padding: 8px 12px; margin-top: 0; border-radius: var(--el-border-radius-base); }
+  .report-panel-expand { width: auto; height: var(--gva-mobile-button-height); padding: 4px 8px; margin-top: 0; border-radius: var(--el-border-radius-base); font-size: var(--gva-mobile-button-font-size); }
   .report-panel-expand-label { display: inline; }
   .report-filters { width: 100%; }
   .filter-actions > div { flex-wrap: wrap; }
   .filter-actions :deep(.el-button + .el-button) { margin-left: 0; }
   .column-picker :deep(.el-checkbox) { height: auto; min-height: 40px; }
-  .scheme-toolbar :deep(.el-button), .filter-actions :deep(.el-button), .heading-actions :deep(.el-button) { min-height: 44px; padding-inline: 8px; font-size: 13px; }
   .report-scroll-hint { display: block; margin: 0 0 8px; color: var(--el-text-color-secondary); font-size: 12px; }
   .mobile-column-order { display: block; flex: none; max-height: 240px; overflow: auto; margin-bottom: 8px; }
   .mobile-column-order summary { cursor: pointer; padding: 12px 0; color: var(--el-color-primary); }
   .mobile-column-order ol { margin: 0; padding: 0; list-style: none; }
   .mobile-column-order li { display: flex; align-items: center; gap: 8px; }
   .mobile-column-order li span { flex: 1; overflow-wrap: anywhere; }
-  .mobile-column-order button { min-width: 44px; min-height: 44px; border: 1px solid var(--el-border-color); border-radius: 4px; background: var(--el-bg-color); color: var(--el-text-color-primary); }
+  .mobile-column-order button { min-width: var(--gva-mobile-button-height); min-height: var(--gva-mobile-button-height); border: 1px solid var(--el-border-color); border-radius: 4px; background: var(--el-bg-color); color: var(--el-text-color-primary); }
   .mobile-column-order button:disabled { color: var(--el-text-color-disabled); }
   .results-footer { min-width: 0; overflow-x: auto; }
   .report-dialog-form :deep(.el-form-item) { flex-direction: column; align-items: stretch; }

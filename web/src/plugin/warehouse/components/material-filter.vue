@@ -110,7 +110,7 @@ function clearSelection() { emit('update:modelValue', []) }
 @media (max-width: 767px) {
   .material-filter { width: 100%; }
   .material-filter-actions { flex-wrap: wrap; gap: 8px; }
-  .material-filter-actions button { min-height: 44px; }
+  .material-filter-actions button { min-height: var(--gva-mobile-button-height); }
   .material-filter-option { min-height: 44px; }
 }
 </style>

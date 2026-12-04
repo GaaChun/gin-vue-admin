@@ -9,9 +9,27 @@
   >
     <template #header="{ titleId, titleClass }">
       <div class="system-setting-heading flex items-center justify-between w-full px-6 py-4 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-700">
-        <el-button v-if="device === 'mobile'" class="system-setting-back" @click="drawer = false">返回</el-button>
+        <el-button
+          v-if="device === 'mobile'"
+          class="system-setting-icon"
+          :icon="ArrowLeft"
+          aria-label="返回"
+          title="返回"
+          text
+          @click="drawer = false"
+        />
         <h2 :id="titleId" :class="titleClass" class="text-xl font-semibold gva-theme-text-main gva-theme-font">系统配置</h2>
         <el-button
+          v-if="device === 'mobile'"
+          class="system-setting-icon"
+          :icon="RefreshLeft"
+          aria-label="重置配置"
+          title="重置配置"
+          text
+          @click="resetConfig"
+        />
+        <el-button
+          v-else
           type="primary"
           size="small"
           class="reset-btn"
@@ -26,12 +44,14 @@
     <div class="system-setting-content bg-white dark:bg-gray-900 px-6">
       <div class="system-setting-tab-strip px-8 pt-4 pb-6">
         <div class="flex justify-center">
-          <div class="inline-flex bg-gray-100 dark:bg-gray-800 rounded-xl p-1.5 border border-gray-200 dark:border-gray-700 shadow-sm">
+          <div class="system-setting-tab-group inline-flex bg-gray-100 dark:bg-gray-800 rounded-xl p-1.5 border border-gray-200 dark:border-gray-700 shadow-sm">
             <button
               type="button"
               v-for="tab in tabs"
               :key="tab.key"
               :aria-pressed="activeTab === tab.key"
+              :aria-label="tab.label"
+              :title="tab.label"
               class="system-setting-tab border-0 bg-transparent px-4 py-2 text-base text-center cursor-pointer font-medium rounded-lg transition-all duration-150 ease-in-out min-w-[80px]"
               :class="[
                 activeTab === tab.key
@@ -41,7 +61,8 @@
               :style="activeTab === tab.key ? { backgroundColor: config.primaryColor } : {}"
               @click="activeTab = tab.key"
             >
-              {{ tab.label }}
+              <el-icon v-if="device === 'mobile'" aria-hidden="true"><component :is="tab.icon" /></el-icon>
+              <template v-else>{{ tab.label }}</template>
             </button>
           </div>
         </div>
@@ -62,6 +83,7 @@
   import { ref, computed, watch } from 'vue'
   import { storeToRefs } from 'pinia'
   import { ElMessage } from 'element-plus'
+  import { ArrowLeft, Brush, Grid, RefreshLeft, Setting } from '@element-plus/icons-vue'
   import { useAppStore } from '@/pinia'
   import { setSelfSetting } from '@/api/user'
   import AppearanceSettings from './modules/appearance/index.vue'
@@ -78,9 +100,9 @@
   const activeTab = ref('appearance')
 
   const tabs = [
-    { key: 'appearance', label: '外观' },
-    { key: 'layout', label: '布局' },
-    { key: 'general', label: '通用' }
+    { key: 'appearance', label: '外观', icon: Brush },
+    { key: 'layout', label: '布局', icon: Grid },
+    { key: 'general', label: '通用', icon: Setting }
   ]
 
   const width = computed(() => {
@@ -138,12 +160,22 @@
   }
 
   @media (max-width: 991px) {
+    .el-drawer__header { padding-block: 0 !important; }
     .system-setting-heading { gap: 8px; padding: 6px 12px; }
     .system-setting-heading h2 { flex: 1; margin: 0; font-size: 16px; }
-    .system-setting-back, .system-setting-heading .reset-btn { min-height: 44px; margin-left: 0; padding-inline: 8px; font-size: 13px; }
+    .system-setting-heading .system-setting-icon { margin-left: 0; padding: 0; font-size: 16px; }
     .system-setting-content { padding-inline: 12px; }
     .system-setting-tab-strip { padding: 8px 0 12px; }
-    .system-setting-tab { min-height: 44px; min-width: 64px; padding-inline: 8px; font-size: 13px; }
+    .system-setting-tab-group { gap: 8px; }
+    .system-setting-tab {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: var(--gva-mobile-button-height);
+      min-height: var(--gva-mobile-button-height);
+      padding: 0;
+      font-size: 16px;
+    }
   }
 }
 

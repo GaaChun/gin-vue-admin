@@ -79,8 +79,12 @@
 
   @media (max-width: 991px) {
     .header-tool {
-      width: 44px;
-      height: 44px;
+      width: var(--gva-mobile-button-height);
+      height: var(--gva-mobile-button-height);
+      appearance: none;
+      background: transparent;
+      color: inherit;
+      box-shadow: none;
     }
   }
 </style>

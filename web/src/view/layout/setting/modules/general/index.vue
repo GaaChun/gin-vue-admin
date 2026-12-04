@@ -62,9 +62,11 @@
                 </div>
               </div>
               <el-button type="danger" size="small"
+                :icon="device === 'mobile' ? RefreshLeft : undefined"
+                aria-label="重置配置" title="重置配置"
                 class="rounded-lg font-medium transition-all duration-150 ease-in-out hover:-translate-y-0.5"
                 @click="handleResetConfig">
-                重置配置
+                <template v-if="device !== 'mobile'">重置配置</template>
               </el-button>
             </div>
 
@@ -81,10 +83,12 @@
                 </div>
               </div>
               <el-button type="primary" size="small"
+                :icon="device === 'mobile' ? Download : undefined"
+                aria-label="导出配置" title="导出配置"
                 class="rounded-lg font-medium transition-all duration-150 ease-in-out hover:-translate-y-0.5"
                 :style="{ backgroundColor: config.primaryColor, borderColor: config.primaryColor }"
                 @click="handleExportConfig">
-                导出配置
+                <template v-if="device !== 'mobile'">导出配置</template>
               </el-button>
             </div>
 
@@ -103,8 +107,10 @@
               <el-upload ref="uploadRef" :auto-upload="false" :show-file-list="false" accept=".json"
                 @change="handleImportConfig">
                 <el-button type="success" size="small"
+                  :icon="device === 'mobile' ? Upload : undefined"
+                  aria-label="导入配置" title="导入配置"
                   class="rounded-lg font-medium transition-all duration-150 ease-in-out hover:-translate-y-0.5">
-                  导入配置
+                  <template v-if="device !== 'mobile'">导入配置</template>
                 </el-button>
               </el-upload>
             </div>
@@ -156,6 +162,7 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { Download, RefreshLeft, Upload } from '@element-plus/icons-vue'
 import { storeToRefs } from 'pinia'
 import { useAppStore } from '@/pinia'
 import Logo from '@/components/logo/index.vue'
@@ -165,7 +172,7 @@ defineOptions({
 })
 
 const appStore = useAppStore()
-const { config } = storeToRefs(appStore)
+const { config, device } = storeToRefs(appStore)
 const uploadRef = ref()
 
 const browserInfo = ref('')

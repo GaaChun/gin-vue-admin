@@ -292,7 +292,6 @@ function confirm() {
   .picker-card-content strong { font-size: 16px; color: var(--el-text-color-primary); }
   .picker-empty { margin: 0; padding: 16px 0; color: var(--el-text-color-secondary); font-size: 14px; }
   .picker-transfer { flex-direction: row; flex-wrap: wrap; justify-content: center; }
-  .picker-transfer .el-button { width: auto; min-width: 56px; min-height: 44px; }
-  :global(.material-picker-dialog .el-dialog__footer .el-button) { min-height: 44px; }
+  .picker-transfer .el-button { width: auto; min-width: var(--gva-mobile-button-height); }
 }
 </style>

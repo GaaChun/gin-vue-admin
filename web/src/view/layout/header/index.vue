@@ -148,6 +148,10 @@
   .mobile-header-button, .mobile-account {
     min-width: 44px;
     min-height: 44px;
+    appearance: none;
+    background: transparent;
+    border: 0;
+    color: inherit;
   }
 
   .mobile-header-button {

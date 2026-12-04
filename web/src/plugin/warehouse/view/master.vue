@@ -763,7 +763,7 @@ onUnmounted(invalidateSession)
   .master-search :deep(.el-form-item) { display: flex; margin-right: 0; }
   .master-search :deep(.el-form-item__content), .master-search :deep(.el-input), .brand-select { width: 100%; }
   .master-file-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
-  .master-file-actions :deep(.el-button), .master-actions :deep(.el-button), .master-card-actions :deep(.el-button), .master-mobile-pagination :deep(.el-button), .add-unit { min-height: 44px; margin-left: 0; padding-inline: 8px; font-size: 13px; }
+  .master-file-actions :deep(.el-button), .master-actions :deep(.el-button), .master-card-actions :deep(.el-button), .master-mobile-pagination :deep(.el-button) { margin-left: 0; }
   .master-card { border: 1px solid var(--el-border-color); border-radius: 8px; padding: 12px; margin-bottom: 12px; overflow-wrap: anywhere; }
   .master-card h3 { font-size: 18px; margin: 0 0 8px; }
   .master-card p { margin: 4px 0; color: var(--el-text-color-secondary); line-height: 1.5; }

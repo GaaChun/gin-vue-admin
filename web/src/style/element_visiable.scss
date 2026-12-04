@@ -7,6 +7,26 @@
   border-radius: 2px;
 }
 
+@media (max-width: 991px) {
+  :root {
+    --gva-mobile-button-height: 32px;
+    --gva-mobile-button-font-size: 13px;
+  }
+
+  button.el-button {
+    min-width: var(--gva-mobile-button-height);
+    min-height: var(--gva-mobile-button-height);
+    height: auto;
+    padding: 4px 8px;
+    font-size: var(--gva-mobile-button-font-size);
+    line-height: 1.2;
+  }
+
+  button.el-button:is(.is-circle, .is-link) {
+    padding-inline: 4px;
+  }
+}
+
 .gva-pagination {
   @apply flex justify-end;
   .el-pagination__editor {
