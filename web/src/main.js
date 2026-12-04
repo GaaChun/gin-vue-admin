@@ -18,6 +18,15 @@ import { store } from '@/pinia'
 import App from './App.vue'
 import '@/core/error-handel'
 
+// 开发环境不注册，避免 Service Worker 干扰热更新。
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch((error) => {
+      console.error('Service Worker 注册失败:', error)
+    })
+  })
+}
+
 const app = createApp(App)
 
 app.config.productionTip = false

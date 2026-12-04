@@ -1,5 +1,17 @@
 # gin-vue-admin web
 
+## PWA 安装
+
+- 使用生产构建（`pnpm build`），将 `dist/` 完整部署到站点根路径。开发模式不注册 Service Worker。
+- 线上必须使用 HTTPS；本机可使用 `http://localhost`。普通 HTTP 局域网 IP 不满足安装条件。
+- Chrome / Edge：打开网站后，使用地址栏安装图标或浏览器菜单的“安装应用”。是否展示提示由浏览器决定。
+- iPhone / iPad：使用 Safari 的“分享 → 添加到主屏幕”，启用“作为 Web App 打开”（若系统提供）。
+- 应用沿用现有 Logo，以独立窗口启动；安装名称在 `public/manifest.webmanifest`，Apple 主屏幕名称在 `index.html`。
+- 此功能不提供离线业务操作；Service Worker 不使用 Cache Storage，不缓存接口、登录数据或应用资源。断网导航显示重试提示。
+- 部署时确保 `/manifest.webmanifest`、`/sw.js` 和 `/icons/*.png` 返回真实静态文件，不能被 SPA 回退规则替换成 HTML。清单使用 `application/manifest+json`，Worker 使用 JavaScript MIME 类型。
+- 建议 `/sw.js`、`/index.html` 和清单返回 `Cache-Control: no-cache`；带哈希的构建资源可长期缓存。SPA 页面路径仍需回退到 `index.html`，API 代理规则保持不变。
+
+
 ## Project setup
 
 ```

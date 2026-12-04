@@ -7,4 +7,4 @@
 
 ## Done
 
-- 暂无
+- [浏览器安装 PWA 应用](done/pwa-installation.md)：应用清单、桌面图标、生产环境 Service Worker；不缓存业务数据。
