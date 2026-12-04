@@ -550,6 +550,7 @@ async function mountEditableDelivery(status = 'draft') {
   wrapper = mount(Delivery, { global: { stubs: {
     'el-table': { name: 'DeliveryTableStub', props: ['data'], template: '<div><slot /></div>' },
     'el-table-column': { template: '<div />' },
+    'el-drawer': { props: ['modelValue'], template: '<div v-if="modelValue"><slot /></div>' },
     'el-dialog': { props: ['modelValue'], template: '<div v-if="modelValue"><slot /><slot name="footer" /></div>' }
   } } })
   await flushPromises()
@@ -1719,37 +1720,72 @@ it('discloses detail and editor secondary actions without changing their behavio
   expect(editorToggle.attributes('aria-expanded')).toBe('false')
 })
 
-it('edits and reorders mobile detail cards using the shared delivery rows', async () => {
+it('checks compact mobile lines locally, applies an edit and continues without saving the document', async () => {
   const state = await mountEditableDelivery()
-  const [first, second] = state.rows
-  const cards = wrapper.findAll('.delivery-mobile-detail-card')
-  expect(cards).toHaveLength(2)
-  expect(cards[0].findAll('el-select')).toHaveLength(2)
-  expect(cards[0].findAll('el-input').length).toBeGreaterThanOrEqual(4)
-  state.inputNumber(first, 'quantity', '3')
-  state.inputNumber(first, 'amount', '10')
-  expect(first.unitPrice).toBe('3.3333')
-  expect(state.validatedDetails()[0].amount).toBe('10')
-  state.detailSelectionChanged([first])
+  state.rows[0].materialName = '不锈钢垫片'
+  state.rows[0].specification = 'Φ8'
   await flushPromises()
-  expect(wrapper.find('.delivery-mobile-detail-select input').element.checked).toBe(true)
-  await wrapper.findAll('.delivery-mobile-detail-card')[0].findAll('.delivery-mobile-detail-actions el-button')[1].trigger('click')
-  expect(state.rows.map(row => row.id)).toEqual([second.id, first.id])
-  expect(state.selectedDetailRows[0].rowKey).toBe(first.rowKey)
-  await wrapper.findAll('.delivery-mobile-detail-card')[1].findAll('.delivery-mobile-detail-actions el-button')[2].trigger('click')
-  expect(state.rows.map(row => row.id)).toEqual([second.id])
-  expect(state.selectedDetailRows).toHaveLength(0)
+  const mobile = wrapper.get('.delivery-mobile-details')
+  const lines = () => mobile.findAll('.delivery-mobile-line')
+  const button = (scope, label) => scope.findAll('button').find(item => item.text() === label)
+  const filter = mobile.get('select')
+  expect(lines()).toHaveLength(2)
+  expect(lines()[0].text()).toContain('不锈钢垫片')
+  expect(lines()[0].text()).toContain('M7 · Φ8 · 件')
+  expect(lines()[0].text()).toContain('3 × ¥ 0.3333')
+  expect(wrapper.get('.delivery-mobile-header').text()).toContain('¥ 1.10')
+  await lines()[0].get('input').setValue(true)
+  expect(mobile.text()).toContain('本次已核 1/2')
+  await filter.setValue('unchecked')
+  expect(lines()).toHaveLength(1)
+  expect(wrapper.get('.delivery-mobile-header').text()).toContain('¥ 1.10')
+  await mobile.get('input[type="search"]').setValue('Φ8')
+  expect(mobile.text()).toContain('没有符合条件的明细')
+  await mobile.get('input[type="search"]').setValue('')
+  await button(mobile, '录入').trigger('click')
+  await lines()[0].get('button').trigger('click')
+  const sheet = () => wrapper.get('.delivery-line-sheet')
+  await sheet().get('[data-line-number="quantity"]').setValue('3.1250')
+  await sheet().get('button[aria-label="切换数量正负号"]').trigger('click')
+  await sheet().get('[data-line-number="amount"]').setValue('-10.50')
+  expect(state.rows[0].quantity).toBe('3')
+  await button(sheet(), '应用并继续').trigger('click')
+  expect(sheet().text()).toContain('第 2 行')
+  await sheet().get('[data-line-number="quantity"]').setValue('99')
+  await button(sheet(), '取消').trigger('click')
+  expect(wrapper.find('.delivery-line-sheet').exists()).toBe(false)
+  expect(mocks.request.mock.calls.some(([{ url }]) => url.endsWith('/update'))).toBe(false)
+  await button(mobile, '核对').trigger('click')
+  expect(mobile.text()).toContain('本次已核 0/2')
+  await filter.setValue('exception')
+  expect(lines()).toHaveLength(1)
+  expect(lines()[0].text()).toContain('¥ -10.5')
+  expect(wrapper.get('.delivery-mobile-header').text()).toContain('¥ -10.40')
+  await wrapper.findAll('.delivery-detail-footer el-button').find(item => item.text() === '保存').trigger('click')
+  await flushPromises()
+  const update = mocks.request.mock.calls.find(([{ url }]) => url.endsWith('/update'))[0]
+  expect(update.data.details).toMatchObject([
+    { id: 1, quantity: '-3.125', unitPrice: '3.36', amount: '-10.5' },
+    { id: 2, quantity: '1' }
+  ])
 })
 
-it('honors mobile detail display settings and renders reviewed rows without edit controls', async () => {
+it('honors visible mobile detail fields and leaves reviewed lines checkable but read-only', async () => {
   const state = await mountEditableDelivery('reviewed')
-  mocks.userStore.userInfo.originSetting[DISPLAY_SETTING_KEY] = { detail: { columns: ['amount', 'materialCode', 'remark'] } }
+  state.rows[0].specification = '规格 Φ8'
+  state.rows[0].remark = '仓库后门'
+  mocks.userStore.userInfo.originSetting[DISPLAY_SETTING_KEY] = { detail: { columns: ['materialCode'] } }
   await flushPromises()
-  const card = wrapper.find('.delivery-mobile-detail-card')
-  expect(card.findAll('.delivery-mobile-detail-field > label').map(label => label.text())).toEqual(state.orderedDetailColumns.map(column => column.label))
-  expect(card.findAll('.delivery-mobile-detail-field')).toHaveLength(state.orderedDetailColumns.length)
-  expect(card.find('el-input').exists()).toBe(false)
-  expect(card.find('el-select').exists()).toBe(false)
-  expect(card.find('.delivery-mobile-detail-actions').exists()).toBe(false)
-  expect(card.find('.delivery-mobile-detail-select').exists()).toBe(false)
+  const mobile = wrapper.get('.delivery-mobile-details')
+  const first = mobile.get('.delivery-mobile-line')
+  expect(first.text()).toContain('M7')
+  expect(first.text()).not.toContain('¥ 1')
+  expect(first.text()).toContain('3 × ¥ 0.3333')
+  expect(first.text()).not.toContain('规格 Φ8')
+  expect(first.text()).toContain('备注：仓库后门')
+  expect(mobile.find('.delivery-mobile-modes').exists()).toBe(false)
+  await first.get('input').setValue(true)
+  expect(mobile.text()).toContain('本次已核 1/2')
+  expect(first.find('button').exists()).toBe(false)
+  expect(wrapper.find('.delivery-line-sheet').exists()).toBe(false)
 })

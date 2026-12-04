@@ -78,7 +78,7 @@
           <div class="filter-actions">
             <div>
               <el-button v-if="displaySettings.reconciliation.filters.more.length" link @click="moreReportFiltersOpen = !moreReportFiltersOpen">{{ moreReportFiltersOpen ? '收起更多条件' : '更多条件' }}</el-button>
-              <el-button link @click="router.push({ name: 'warehouseDeliveryDisplaySettings' })">查询条件设置</el-button>
+              <el-button link @click="router.push({ name: 'warehouseDeliveryDisplaySettings', query: { from: 'reconciliation' } })">查询条件设置</el-button>
               <el-button @click="reset">重置</el-button>
               <el-button type="primary" :loading="loading" :disabled="!available.length || !columns.length" @click="search">查询</el-button>
 
@@ -838,7 +838,7 @@ onBeforeUnmount(() => {
   .filter-actions > div { flex-wrap: wrap; }
   .filter-actions :deep(.el-button + .el-button) { margin-left: 0; }
   .column-picker :deep(.el-checkbox) { height: auto; min-height: 40px; }
-  .scheme-toolbar :deep(.el-button), .filter-actions :deep(.el-button) { min-height: 40px; }
+  .scheme-toolbar :deep(.el-button), .filter-actions :deep(.el-button), .heading-actions :deep(.el-button) { min-height: 44px; padding-inline: 8px; font-size: 13px; }
   .report-scroll-hint { display: block; margin: 0 0 8px; color: var(--el-text-color-secondary); font-size: 12px; }
   .mobile-column-order { display: block; flex: none; max-height: 240px; overflow: auto; margin-bottom: 8px; }
   .mobile-column-order summary { cursor: pointer; padding: 12px 0; color: var(--el-color-primary); }

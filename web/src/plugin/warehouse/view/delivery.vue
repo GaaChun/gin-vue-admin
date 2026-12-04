@@ -110,6 +110,7 @@
 
     <div v-if="detailRoute" v-loading="editorLoading" class="delivery-detail-page">
       <header class="delivery-detail-heading">
+        <button type="button" class="delivery-mobile-back" :disabled="editorLoading || saving || actionLoading || rowsLoading || reserving" @click="closeEditor">返回列表</button>
         <h2>{{ idOf(note) ? '送货单详情' : '新建送货单' }}</h2>
         <div class="delivery-detail-heading-actions">
           <el-tag v-if="idOf(note)" class="delivery-status" effect="dark" size="large" :type="statusType(note.status)">{{ statusLabel(note.status) }}</el-tag>
@@ -122,7 +123,12 @@
         <el-alert v-if="reservationError" :title="reservationError" type="error" :closable="false" show-icon><template #default><el-button :loading="reserving" @click="reserveNumber">重新预占正式单号</el-button></template></el-alert>
         <el-alert v-if="conflictMessage" :title="conflictMessage" type="error" :closable="false" show-icon><template #default>当前表单未被覆盖。<el-button link type="primary" @click="reloadEditor">放弃本地修改并读取最新版本</el-button></template></el-alert>
         <el-alert v-if="readonly" :title="note.status === 'reReviewed' ? '已复审送货单只读。请先取消复审，再反审核后修改。' : '已审核送货单只读。修改前请单独执行反审核。'" type="info" :closable="false" />
-        <el-form inline class="editor-header" :disabled="readonly || saving || actionLoading || editorLoading" @keydown.capture="headerKeydown">
+        <button type="button" class="delivery-mobile-header" :aria-expanded="mobileHeaderOpen" aria-controls="delivery-editor-header" @click="mobileHeaderOpen = !mobileHeaderOpen">
+          <span><strong>{{ mobileCustomer }}</strong><span>{{ form.department || '未填部门' }} · {{ form.deliveredAt || '未填日期' }}</span></span>
+          <span><strong v-if="mobileColumns.has('amount')">¥ {{ detailTotalAmount }}</strong><span>{{ note.number || reservation.number || '未取单号' }}</span></span>
+          <span>{{ mobileHeaderOpen ? '收起' : '单头' }}</span>
+        </button>
+        <el-form id="delivery-editor-header" inline class="editor-header" :class="{ 'is-mobile-open': mobileHeaderOpen }" :disabled="readonly || saving || actionLoading || editorLoading" @keydown.capture="headerKeydown">
           <el-form-item label="正式单号"><strong>{{ note.number || reservation.number || (reserving ? '正在预占正式单号…' : '尚未取得正式单号') }}</strong></el-form-item>
           <el-form-item label="客户" required>
             <el-select ref="brandSelect" :model-value="form.brandId" filterable default-first-option automatic-dropdown :filter-method="filterBrands" :disabled="rowsLoading" class="brand-select" @focus="openSelect(brandSelect)" @change="changeBrand" @visible-change="handleBrandVisibility">
@@ -141,7 +147,7 @@
           <el-form-item v-if="idOf(note)" label="审核时间"><el-input :model-value="displayTime(note.reviewedAt)" readonly /></el-form-item>
           <el-form-item v-if="idOf(note)" label="复审备注"><el-input :model-value="note.reReviewOpinion || '—'" type="textarea" autosize readonly /></el-form-item>
         </el-form>
-        <div v-if="!readonly" class="editor-tools">
+        <div v-if="!readonly" class="editor-tools" :class="{ 'is-mobile-editing': mobileEditing }">
           <div class="editor-tool-actions" :class="{ 'is-more-open': editorActionsOpen }">
             <el-button :disabled="!canEdit" @click="addBlankRow">新增空行</el-button>
             <el-button type="primary" :disabled="!canEdit || !optionsReady" @click="openMaterialPicker">选择物料</el-button>
@@ -191,45 +197,45 @@
           </el-table-column>
           <el-table-column v-if="!readonly" label="操作" width="80" fixed="right" align="right"><template #default="{ row }"><el-button link type="danger" :disabled="!canEdit" @click="removeRow(row)">移除</el-button></template></el-table-column>
         </el-table>
-        <div class="delivery-mobile-details">
-          <article v-for="(row, index) in displayRows" :key="row.rowKey" class="delivery-mobile-detail-card" :class="{ 'is-selected': selectedDetailRows.some(item => item.rowKey === row.rowKey) }">
-            <div class="delivery-mobile-detail-heading">
-              <strong>明细 {{ index + 1 }}</strong>
-              <label v-if="!readonly" class="delivery-mobile-detail-select"><input type="checkbox" :checked="selectedDetailRows.some(item => item.rowKey === row.rowKey)" :disabled="!canEdit" @change="detailTable?.toggleRowSelection(row, $event.target.checked)">选择明细</label>
+        <section class="delivery-mobile-details" aria-label="送货单明细">
+          <div class="delivery-mobile-line-tools">
+            <div class="delivery-mobile-line-toolbar">
+              <strong>明细 {{ mobileCheckRows.length }} 行</strong>
+              <span v-if="!mobileEditing" class="delivery-mobile-progress">本次已核 {{ mobileCheckedCount }}/{{ mobileCheckRows.length }}</span>
+              <div v-if="!readonly" class="delivery-mobile-modes" role="group" aria-label="明细操作模式">
+                <button type="button" :aria-pressed="!mobileEditing" @click="setMobileEditing(false)">核对</button>
+                <button type="button" :aria-pressed="mobileEditing" @click="setMobileEditing(true)">录入</button>
+              </div>
             </div>
-            <div v-for="column in orderedDetailColumns" :key="column.key" class="delivery-mobile-detail-field">
-              <label :for="`${row.rowKey}-${column.key}`">{{ column.label }}</label>
-              <template v-if="!readonly && column.key === 'materialCode'">
-                <el-select :id="`${row.rowKey}-${column.key}`" :model-value="row.materialId" filterable default-first-option automatic-dropdown :filter-method="value => row.keyword = value" :loading="row.loading || optionsLoading" :disabled="!canEdit" placeholder="选择物料" @focus="loadOptions" @change="value => selectMaterial(row, value)" @visible-change="open => row.materialOpen = open">
-                  <el-option v-if="row.materialId && !inlineMaterials(row).some(item => idOf(item) === row.materialId)" :value="row.materialId" :label="row.materialCode" disabled />
-                  <el-option v-for="material in inlineMaterials(row)" :key="idOf(material)" :value="idOf(material)" :label="material.code"><div class="delivery-option-main"><span>{{ material.name }}</span><small>{{ material.code }}</small></div><small class="option-spec">{{ material.specification }}</small></el-option>
-                </el-select>
-                <div v-if="row.errors.materialId" class="cell-error">{{ row.errors.materialId }}</div>
-              </template>
-              <template v-else-if="!readonly && column.key === 'unitName'">
-                <el-select :id="`${row.rowKey}-${column.key}`" :model-value="row.materialUnitId" :disabled="!canEdit || !row.materialId || row.loading" @change="value => selectUnit(row, value)" @visible-change="open => open ? loadRowUnits(row) : row.unitOpen = false">
-                  <el-option v-for="binding in row.units" :key="idOf(binding)" :value="idOf(binding)" :label="bindingLabel(binding)" :disabled="!binding.enabled" />
-                </el-select>
-                <div v-if="row.errors.materialUnitId" class="cell-error">{{ row.errors.materialUnitId }}</div>
-              </template>
-              <template v-else-if="!readonly && ['quantity', 'unitPrice', 'amount'].includes(column.key)">
-                <el-input :id="`${row.rowKey}-${column.key}`" :model-value="row[column.key]" :disabled="!canEdit" inputmode="decimal" @update:model-value="value => inputNumber(row, column.key, value)" @blur="commitNumber(row, column.key)" @compositionstart="row.composing = true" @compositionend="row.composing = false" />
-                <div v-if="row.errors[column.key]" class="cell-error">{{ row.errors[column.key] }}</div>
-              </template>
-              <template v-else-if="!readonly && column.key === 'remark'">
-                <el-input :id="`${row.rowKey}-${column.key}`" v-model="row.remark" :disabled="!canEdit" />
-                <div v-if="row.errors.remark" class="cell-error">{{ row.errors.remark }}</div>
-              </template>
-              <span v-else>{{ (column.key === 'amount' ? rowAmount(row) : row[column.key]) || '—' }}</span>
+            <div class="delivery-mobile-line-filters">
+              <input v-model="mobileLineSearch" type="search" aria-label="搜索明细" placeholder="品名、编码、规格、备注" />
+              <select v-model="mobileLineFilter" aria-label="筛选明细">
+                <option value="all">全部明细</option>
+                <option v-if="!mobileEditing" value="unchecked">未核对</option>
+                <option v-if="!mobileEditing" value="checked">已核对</option>
+                <option value="exception">负数或有备注</option>
+              </select>
             </div>
-            <div v-if="!readonly" class="delivery-mobile-detail-actions">
-              <el-button :disabled="!canEdit || index === 0" @click="moveDetailRow(row, -1)">上移</el-button>
-              <el-button :disabled="!canEdit || index === displayRows.length - 1" @click="moveDetailRow(row, 1)">下移</el-button>
-              <el-button type="danger" :disabled="!canEdit" @click="removeRow(row)">移除</el-button>
-            </div>
-          </article>
-          <p v-if="orderedDetailColumns.some(column => column.key === 'amount')">合计：{{ tableSummary({ columns: [{}, { property: 'amount' }] })[1] }}</p>
-        </div>
+          </div>
+          <p v-if="!mobileVisibleRows.length" class="delivery-mobile-empty">{{ mobileCheckRows.length ? '没有符合条件的明细' : '暂无明细' }}</p>
+          <div v-for="{ row, index } in mobileVisibleRows" :key="row.rowKey" class="delivery-mobile-line">
+            <label v-if="!mobileEditing" class="delivery-mobile-line-check">
+              <input type="checkbox" :aria-label="`核对第 ${index + 1} 行`" :checked="mobileLineChecked(row)" @change="markMobileLine(row, $event.target.checked)" />
+            </label>
+            <component :is="mobileEditing ? 'button' : 'div'" v-bind="mobileEditing ? { type: 'button', disabled: !canEdit } : {}" class="delivery-mobile-line-body" @click="mobileEditing && openMobileLine(row)">
+              <span class="delivery-mobile-line-main">
+                <strong><span class="delivery-mobile-line-number">{{ index + 1 }}.</span> {{ (mobileColumns.has('materialName') && row.materialName) || (mobileColumns.has('materialCode') && row.materialCode) || (isEmptyRow(row) ? '空行' : '物料明细') }}</strong>
+                <strong v-if="mobileColumns.has('amount')" class="delivery-mobile-line-amount" :class="{ 'is-negative': parseScaled(rowAmount(row), 2) < 0n }">¥ {{ rowAmount(row) }}</strong>
+              </span>
+              <span class="delivery-mobile-line-meta">
+                <span>{{ [mobileColumns.has('materialName') && row.materialName && mobileColumns.has('materialCode') && row.materialCode, mobileColumns.has('specification') && row.specification, mobileColumns.has('unitName') && row.unitName].filter(Boolean).join(' · ') }}</span>
+                <span v-if="mobileColumns.has('quantity') || mobileColumns.has('unitPrice')" class="delivery-mobile-line-amount">{{ mobileColumns.has('quantity') ? row.quantity || '—' : '' }}{{ mobileColumns.has('quantity') && mobileColumns.has('unitPrice') ? ' × ' : '' }}{{ mobileColumns.has('unitPrice') ? `¥ ${row.unitPrice || '—'}` : '' }}</span>
+              </span>
+              <span v-if="mobileColumns.has('remark') && row.remark" class="delivery-mobile-line-note">备注：{{ row.remark }}</span>
+              <span v-if="Object.keys(row.errors).length" class="cell-error">{{ Object.values(row.errors).join('；') }}</span>
+            </component>
+          </div>
+        </section>
         <p class="editor-hint">单击明细单元格进入编辑，鼠标悬停虚线提示；点击行外结束编辑。Enter / Tab 前进，Shift+Enter / Shift+Tab 返回；拖动明细序号可预览插入位置，松开确认顺序，Esc 取消。金额按行四舍五入至2位小数后实时合计，修改金额会反算单价。移除仅在保存后生效。</p>
         
       </div>
@@ -242,7 +248,7 @@
           <el-button v-if="idOf(note)" :disabled="editorLoading || saving || actionLoading || rowsLoading || reserving" @click="copyDocument('full')">完整复制</el-button>
           <el-button v-if="idOf(note)" :disabled="editorLoading || saving || actionLoading || rowsLoading || reserving" @click="copyDocument('header')">保留单头复制</el-button>
           </div>
-          <el-button type="primary" :disabled="!optionsReady || editorLoading || saving || actionLoading || rowsLoading || reserving" @click="openNew">新增</el-button>
+          <el-button class="delivery-mobile-extra-action" type="primary" :disabled="!optionsReady || editorLoading || saving || actionLoading || rowsLoading || reserving" @click="openNew">新增</el-button>
           <el-button :disabled="!canNavigatePrevious" @click="navigateDocument(-1)">上一张</el-button>
           <el-button :disabled="!canNavigateNext" @click="navigateDocument(1)">下一张</el-button>
         </div>
@@ -253,14 +259,56 @@
           <el-button v-if="!readonly" :loading="saving" :disabled="!canEdit || (!idOf(note) && !reservation.token)" @click="save(true)">保存并继续新增</el-button>
           </div>
           <el-button v-if="!readonly" type="primary" :loading="saving" :disabled="!canEdit || (!idOf(note) && !reservation.token)" @click="save()">保存</el-button>
-          <el-button v-if="!readonly" type="success" :loading="saving" :disabled="!canEdit || (!idOf(note) && !reservation.token)" @click="save(false, true)">审核</el-button>
-          <el-button v-if="note.status === 'reviewed'" type="warning" :loading="actionLoading" :disabled="actionLoading || editorLoading" @click="transition(note, 'unreview')">反审核</el-button>
-          <el-button v-if="note.status === 'reviewed'" type="success" :disabled="actionLoading || editorLoading" @click="openReReview([note])">复审</el-button>
-          <el-button v-if="note.status === 'reReviewed'" type="warning" :loading="actionLoading" :disabled="actionLoading || editorLoading" @click="transition(note, 'cancelReReview')">取消复审</el-button>
+          <el-button v-if="!readonly" class="delivery-mobile-extra-action" type="success" :loading="saving" :disabled="!canEdit || (!idOf(note) && !reservation.token)" @click="save(false, true)">审核</el-button>
+          <el-button v-if="note.status === 'reviewed'" class="delivery-mobile-extra-action" type="warning" :loading="actionLoading || editorLoading" :disabled="actionLoading || editorLoading" @click="transition(note, 'unreview')">反审核</el-button>
+          <el-button v-if="note.status === 'reviewed'" class="delivery-mobile-extra-action" type="success" :disabled="actionLoading || editorLoading" @click="openReReview([note])">复审</el-button>
+          <el-button v-if="note.status === 'reReviewed'" class="delivery-mobile-extra-action" type="warning" :loading="actionLoading || editorLoading" :disabled="actionLoading || editorLoading" @click="transition(note, 'cancelReReview')">取消复审</el-button>
         </div>
       </footer>
     </div>
     <DeliveryMaterialPicker v-model="pickerOpen" :materials="materials" :categories="categoryTree" :loading="rowsLoading || optionsLoading" @confirm="appendMaterials" />
+    <el-drawer :model-value="!!mobileLineDraft" title="录入明细" direction="btt" size="auto" append-to-body :close-on-click-modal="false" :before-close="closeMobileLine">
+      <div v-if="mobileLineDraft" ref="mobileSheet" class="delivery-line-sheet">
+        <p class="delivery-line-sheet-title">第 {{ mobileDraftIndex + 1 }} 行 · {{ mobileLineDraft.materialName || '尚未选择物料' }}</p>
+        <el-form :key="mobileLineDraft.rowKey" label-position="top" :disabled="!canEdit">
+          <el-form-item label="物料" :error="mobileLineDraft.errors.materialId">
+            <el-select :model-value="mobileLineDraft.materialId" filterable default-first-option :filter-method="value => mobileLineDraft.keyword = value" :loading="optionsLoading" placeholder="搜索品名或编码" @focus="loadOptions" @change="value => selectMaterial(mobileLineDraft, value, false)">
+              <el-option v-if="mobileLineDraft.materialId && !inlineMaterials(mobileLineDraft).some(item => idOf(item) === mobileLineDraft.materialId)" :value="mobileLineDraft.materialId" :label="mobileLineDraft.materialCode" disabled />
+              <el-option v-for="material in inlineMaterials(mobileLineDraft)" :key="idOf(material)" :value="idOf(material)" :label="`${material.name} · ${material.code}`" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="单位" :error="mobileLineDraft.errors.materialUnitId">
+            <el-select :model-value="mobileLineDraft.materialUnitId" :disabled="!mobileLineDraft.materialId" @change="value => selectUnit(mobileLineDraft, value, false)" @visible-change="open => open && mobileLineDraft && loadRowUnits(mobileLineDraft)">
+              <el-option v-for="binding in mobileLineDraft.units" :key="idOf(binding)" :value="idOf(binding)" :label="bindingLabel(binding)" :disabled="!binding.enabled" />
+            </el-select>
+          </el-form-item>
+          <div class="delivery-line-sheet-numbers">
+            <div v-for="field in mobileNumericFields" :key="field.key" class="delivery-line-sheet-number">
+              <label>
+                {{ field.label }}
+                <input :data-line-number="field.key" :value="mobileLineDraft[field.key] ?? ''" type="text" inputmode="decimal" :disabled="!canEdit" :aria-invalid="!!mobileLineDraft.errors[field.key]" @input="inputNumber(mobileLineDraft, field.key, $event.target.value)" @focus="selectInputText" />
+              </label>
+              <button type="button" :aria-label="`切换${field.label}正负号`" :disabled="!canEdit" @click="toggleMobileNumberSign(field.key)">±</button>
+              <span v-if="mobileLineDraft.errors[field.key]" class="cell-error">{{ mobileLineDraft.errors[field.key] }}</span>
+            </div>
+          </div>
+          <el-form-item v-if="mobileColumns.has('remark')" label="明细备注">
+            <el-input v-model="mobileLineDraft.remark" />
+          </el-form-item>
+        </el-form>
+        <div v-if="mobileDraftExisting" class="delivery-line-sheet-actions">
+          <label class="delivery-line-sheet-choice"><input type="checkbox" :disabled="!canEdit" :checked="selectedDetailRows.some(row => row.rowKey === mobileLineDraft.rowKey)" @change="selectMobileLine($event.target.checked)" /> 批量选择</label>
+          <el-button :disabled="!canEdit || mobileDraftIndex === 0" @click="moveMobileLine(-1)">上移</el-button>
+          <el-button :disabled="!canEdit || mobileDraftIndex === displayRows.length - 1" @click="moveMobileLine(1)">下移</el-button>
+          <el-button type="danger" :disabled="!canEdit" @click="removeMobileLine">移除</el-button>
+        </div>
+        <div class="delivery-line-sheet-actions delivery-line-sheet-footer">
+          <button type="button" :disabled="rowsLoading" @click="closeMobileLine()">取消</button>
+          <button type="button" :disabled="!canEdit" @click="applyMobileLine(false)">应用明细</button>
+          <button type="button" :disabled="!canEdit" @click="applyMobileLine(true)">应用并继续</button>
+        </div>
+      </div>
+    </el-drawer>
     <el-dialog v-model="reReviewDialog.open" title="复审确认" width="min(480px, 95vw)" :close-on-click-modal="false" :close-on-press-escape="!actionLoading && !batchLoading" :show-close="!actionLoading && !batchLoading">
       <p>是否确定复审所选单据？</p>
       <p>已选中{{ reReviewDialog.targets.length }}条数据</p>
@@ -519,6 +567,101 @@ const displayRows = computed(() => {
 })
 const readonly = computed(() => ['reviewed', 'reReviewed'].includes(note.value.status))
 const canEdit = computed(() => !readonly.value && !saving.value && !actionLoading.value && !editorLoading.value && !rowsLoading.value)
+const mobileHeaderOpen = ref(false)
+const mobileEditMode = ref(false)
+const mobileEditing = computed(() => !readonly.value && mobileEditMode.value)
+const mobileLineSearch = ref('')
+const mobileLineFilter = ref('all')
+const mobileLineDraft = ref(null)
+const mobileSheet = ref(null)
+const mobileChecks = reactive(new Map())
+const mobileColumns = computed(() => new Set(orderedDetailColumns.value.map(column => column.key)))
+const mobileNumericFields = computed(() => [
+  { key: 'quantity', label: '数量' },
+  { key: 'unitPrice', label: '单价' },
+  ...(mobileColumns.value.has('amount') ? [{ key: 'amount', label: '金额' }] : [])
+])
+const mobileCustomer = computed(() => brands.value.find(brand => idOf(brand) === form.brandId)?.name || note.value.brandNameSnapshot || '未选客户')
+const detailTotalAmount = computed(() => formatScaled(rows.value.reduce((total, row) => total + (parseScaled(rowAmount(row), 2) ?? 0n), 0n), 2))
+const mobileDraftExisting = computed(() => rows.value.find(row => row.rowKey === mobileLineDraft.value?.rowKey))
+const mobileDraftIndex = computed(() => mobileDraftExisting.value ? displayRows.value.indexOf(mobileDraftExisting.value) : displayRows.value.length)
+const mobileCheckRows = computed(() => rows.value.filter(row => !isEmptyRow(row)))
+const mobileCheckedCount = computed(() => mobileCheckRows.value.filter(mobileLineChecked).length)
+const mobileVisibleRows = computed(() => {
+  const keyword = mobileLineSearch.value.trim().toLowerCase()
+  const filter = mobileLineFilter.value
+  return displayRows.value.flatMap((row, index) => {
+    if (!mobileEditing.value && isEmptyRow(row)) return []
+    if (filter === 'checked' && !mobileLineChecked(row) || filter === 'unchecked' && mobileLineChecked(row)) return []
+    if (filter === 'exception' && ![row.quantity, row.unitPrice, rowAmount(row)].some(value => String(value).startsWith('-')) && !row.remark?.trim()) return []
+    if (keyword && ![row.materialName, row.materialCode, row.specification, row.remark].some(value => value?.toLowerCase().includes(keyword))) return []
+    return [{ row, index }]
+  })
+})
+function lineCheckSignature(row) {
+  return JSON.stringify([row.materialId, row.materialUnitId, row.quantity, row.unitPrice, rowAmount(row), row.remark])
+}
+function mobileLineChecked(row) {
+  return mobileChecks.has(row.rowKey) && mobileChecks.get(row.rowKey) === lineCheckSignature(row)
+}
+function markMobileLine(row, checked) {
+  if (checked) mobileChecks.set(row.rowKey, lineCheckSignature(row))
+  else mobileChecks.delete(row.rowKey)
+}
+function setMobileEditing(editing) {
+  mobileEditMode.value = editing
+  if (['checked', 'unchecked'].includes(mobileLineFilter.value)) mobileLineFilter.value = 'all'
+}
+function openMobileLine(row) {
+  if (!canEdit.value) return
+  mobileLineDraft.value = row ? { ...row, errors: { ...row.errors }, keyword: '', composing: false, materialOpen: false, unitOpen: false } : emptyRow()
+}
+function closeMobileLine(done) {
+  if (rowsLoading.value) return
+  mobileLineDraft.value = null
+  done?.()
+}
+function selectMobileLine(checked) {
+  if (mobileDraftExisting.value) detailTable.value?.toggleRowSelection(mobileDraftExisting.value, checked)
+}
+function moveMobileLine(offset) {
+  if (mobileDraftExisting.value) moveDetailRow(mobileDraftExisting.value, offset)
+}
+function removeMobileLine() {
+  if (!canEdit.value || !mobileDraftExisting.value) return
+  removeRow(mobileDraftExisting.value)
+  closeMobileLine()
+}
+async function applyMobileLine(advance) {
+  const draft = mobileLineDraft.value
+  if (!canEdit.value || !draft) return
+  draft.errors = {}
+  validateDetailRow(draft)
+  if (Object.keys(draft.errors).length) return
+  const row = mobileDraftExisting.value
+  const index = mobileVisibleRows.value.findIndex(item => item.row === row)
+  const next = index >= 0 ? mobileVisibleRows.value[index + 1]?.row : undefined
+  if (row) {
+    if (lineCheckSignature(draft) !== lineCheckSignature(row)) mobileChecks.delete(row.rowKey)
+    Object.assign(row, draft)
+  } else rows.value.push(draft)
+  if (!advance) return closeMobileLine()
+  if (!next && (mobileLineFilter.value !== 'all' || mobileLineSearch.value.trim())) return closeMobileLine()
+  openMobileLine(next)
+  if (next?.materialId) {
+    await nextTick()
+    const input = mobileSheet.value?.querySelector('[data-line-number="quantity"]')
+    input?.focus()
+    input?.select()
+  }
+}
+function openDetailInput(row, field) {
+  if (!window.matchMedia?.('(max-width: 767px)').matches) return focusCell(row, field)
+  setMobileEditing(true)
+  mobileLineSearch.value = ''
+  mobileLineFilter.value = 'all'
+  openMobileLine(row)
+}
 const dirty = computed(() => editorOpen.value && signature() !== savedSignature.value)
 const detailListIndex = computed(() => notes.value.findIndex((row) => idOf(row) === idOf(note.value)))
 const canNavigatePrevious = computed(() => detailListIndex.value > 0 && !editorLoading.value && !saving.value && !actionLoading.value && !rowsLoading.value)
@@ -622,12 +765,11 @@ async function createQuickMaterial() {
     if (!idOf(created) || !baseBinding) throw new Error('物料已创建，但服务端未返回有效的基本单位')
     const loaded = { material: created, bindings, baseBinding }
     materials.value = [created, ...materials.value.filter((item) => idOf(item) !== idOf(created))]
-    rowsLoading.value = true
     const firstAppended = appendLoadedMaterials([loaded])
     quickMaterialDialogOpen.value = false
     quickMaterialSearch.value = ''
     ElMessage.success('物料创建并添加成功')
-    if (firstAppended) await focusCell(firstAppended, 'unit')
+    if (firstAppended) await openDetailInput(firstAppended, 'unit')
   } catch (error) {
     showError(error)
   } finally {
@@ -709,7 +851,7 @@ function compareDetailValues(left, right) {
 function tableSummary({ columns }) {
   return columns.map((column, index) => {
     if (index === 0) return '合计'
-    if (column.property === 'amount') return formatScaled(rows.value.reduce((total, row) => total + (parseScaled(rowAmount(row), 2) ?? BigInt(0)), BigInt(0)), 2)
+    if (column.property === 'amount') return detailTotalAmount.value
     return ''
   })
 }
@@ -884,6 +1026,8 @@ function resetEditor() {
   activeRowKey.value = ''; selectedDetailRows.value = []; customerSearch.value = ''
   reservationError.value = ''; conflictMessage.value = ''; lineCategoryId.value = undefined
   detailSortBy.value = ''; detailSortOrder.value = ''; endRowDrag()
+  mobileHeaderOpen.value = false; mobileEditMode.value = false; mobileLineDraft.value = null
+  mobileLineSearch.value = ''; mobileLineFilter.value = 'all'; mobileChecks.clear()
   reserving.value = false
   Object.assign(form, { brandId: undefined, department: '', remark: '', deliveredAt: shanghaiInput(new Date()).slice(0, 10) })
 }
@@ -938,6 +1082,7 @@ async function initializeNew() {
   editorLoading.value = false
   resetEditor()
   rows.value = [emptyRow()]
+  mobileHeaderOpen.value = true; mobileEditMode.value = true
   savedSignature.value = signature()
   if (draft) restoreEditorDraft(draft, true)
   editorOpen.value = true
@@ -1028,6 +1173,7 @@ async function readAggregate(data) {
   }))
   if (!readonly.value && !rows.value.length) rows.value.push(emptyRow())
   activeRowKey.value = ''; selectedDetailRows.value = []
+  mobileChecks.clear()
   savedSignature.value = signature(); conflictMessage.value = ''
 }
 async function loadRowUnits(row) {
@@ -1264,9 +1410,15 @@ function adjustDeliveryDate(event) {
   const day = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + (event.key === 'ArrowRight' ? 1 : -1)))
   form.deliveredAt = `${day.getUTCFullYear()}-${String(day.getUTCMonth() + 1).padStart(2, '0')}-${String(day.getUTCDate()).padStart(2, '0')}`
 }
-function addBlankRow() { const row = emptyRow(); rows.value.push(row); focusCell(row, 'material') }
+function addBlankRow() {
+  if (window.matchMedia?.('(max-width: 767px)').matches) return openDetailInput(rows.value.find(isEmptyRow), 'material')
+  const row = emptyRow()
+  rows.value.push(row)
+  focusCell(row, 'material')
+}
 function removeRow(row) {
   rows.value = rows.value.filter((item) => item.rowKey !== row.rowKey)
+  mobileChecks.delete(row.rowKey)
   if (activeRowKey.value === row.rowKey) activeRowKey.value = ''
   selectedDetailRows.value = selectedDetailRows.value.filter((item) => item.rowKey !== row.rowKey)
   if (!rows.value.length) rows.value.push(emptyRow())
@@ -1282,20 +1434,21 @@ async function currentMaterial(id) {
 function applyMaterial(row, { material, bindings, baseBinding }) {
   Object.assign(row, { materialId: idOf(material), materialUnitId: idOf(baseBinding), materialCode: material.code, materialName: material.name, specification: material.specification || '', unitName: baseBinding.name || unitNames.value.get(baseBinding.unitId) || '', units: bindings, unitsLoaded: true, quantity: '0', unitPrice: '0', keyword: '', errors: {}, amount: '0', amountEdited: false })
 }
-async function selectMaterial(row, materialId) {
+async function selectMaterial(row, materialId, focus = true) {
   if (!canEdit.value || row.loading) return
   row.loading = true; rowsLoading.value = true
   let selected = false
   try { applyMaterial(row, await currentMaterial(materialId)); selected = true }
   catch (error) { row.errors.materialId = error.message; showError(error) }
   finally { row.loading = false; rowsLoading.value = false }
-  if (selected) await focusCell(row, 'quantity')
+  if (selected && focus) await focusCell(row, 'quantity')
 }
-function selectUnit(row, materialUnitId) {
+function selectUnit(row, materialUnitId, focus = true) {
   row.materialUnitId = materialUnitId
   const binding = row.units.find((item) => idOf(item) === materialUnitId)
   row.unitName = binding?.name || unitNames.value.get(binding?.unitId) || ''
-  delete row.errors.materialUnitId; focusCell(row, 'quantity')
+  delete row.errors.materialUnitId
+  if (focus) focusCell(row, 'quantity')
 }
 async function appendMaterials(selected) {
   if (!canEdit.value) return
@@ -1305,7 +1458,7 @@ async function appendMaterials(selected) {
     const loaded = await Promise.all(selected.map((item) => currentMaterial(idOf(item))))
     firstAppended = appendLoadedMaterials(loaded)
   } catch (error) { showError(error) } finally { rowsLoading.value = false }
-  if (firstAppended) await focusCell(firstAppended, 'unit')
+  if (firstAppended) await openDetailInput(firstAppended, 'unit')
 }
 function appendLoadedMaterials(loaded) {
   const appended = loaded.map((data) => { const row = emptyRow(); applyMaterial(row, data); return row })
@@ -1339,6 +1492,12 @@ function commitNumber(row, field) {
   if (!row.materialId && isEmptyRow(row)) return
   Object.assign(row, settleDeliveryNumber(row, field))
   if (!decimalError(row[field], field)) delete row.errors[field]
+}
+function toggleMobileNumberSign(field) {
+  const row = mobileLineDraft.value
+  if (!row || !canEdit.value) return
+  const value = String(row[field] ?? '')
+  inputNumber(row, field, value.startsWith('-') ? value.slice(1) : `-${value}`)
 }
 function validateDecimal(row, field) {
   Object.assign(row, settleDeliveryNumber(row, field))
@@ -1402,15 +1561,18 @@ function validatedDetails() {
   let firstInvalid
   const details = submitted.map((row) => {
     row.errors = {}
-    if (!row.materialId) row.errors.materialId = '请选择物料'
-    if (!row.materialUnitId) row.errors.materialUnitId = '请选择物料单位'
-    validateDecimal(row, 'quantity'); validateDecimal(row, 'unitPrice')
-    if (row.amountEdited) validateDecimal(row, 'amount')
+    validateDetailRow(row)
     if (!firstInvalid && Object.keys(row.errors).length) firstInvalid = { row, field: Object.keys(row.errors)[0] }
     return { ...(row.id ? { id: row.id } : {}), materialId: row.materialId, materialUnitId: row.materialUnitId, quantity: row.quantity.trim(), unitPrice: row.unitPrice.trim(), remark: row.remark || '', ...(row.amountEdited ? { amount: String(row.amount).trim() } : {}) }
   })
-  if (firstInvalid) { ElMessage.error('请补齐或修正标红的明细行'); focusCell(firstInvalid.row, firstInvalid.field === 'materialId' ? 'material' : firstInvalid.field === 'materialUnitId' ? 'unit' : firstInvalid.field); return null }
+  if (firstInvalid) { ElMessage.error('请补齐或修正标红的明细行'); openDetailInput(firstInvalid.row, firstInvalid.field === 'materialId' ? 'material' : firstInvalid.field === 'materialUnitId' ? 'unit' : firstInvalid.field); return null }
   return details
+}
+function validateDetailRow(row) {
+  if (!row.materialId) row.errors.materialId = '请选择物料'
+  if (!row.materialUnitId) row.errors.materialUnitId = '请选择物料单位'
+  validateDecimal(row, 'quantity'); validateDecimal(row, 'unitPrice')
+  if (row.amountEdited) validateDecimal(row, 'amount')
 }
 function reportEditorError(error) {
   const business = error.business || error.data || {}
@@ -1426,7 +1588,12 @@ function reportEditorError(error) {
 }
 async function save(continueNew = false, review = false, forClose = false, automatic = false) {
   if (!canEdit.value || (!idOf(note.value) && !reservation.token)) return false
-  if (!form.brandId || !form.deliveredAt) { ElMessage.error('请选择客户和送货日期'); return false }
+  if (mobileLineDraft.value) { ElMessage.error('请先应用或取消正在录入的明细'); return false }
+  if (!form.brandId || !form.deliveredAt) {
+    mobileHeaderOpen.value = true
+    ElMessage.error('请选择客户和送货日期')
+    return false
+  }
   const details = validatedDetails()
   if (!details) return false
   const id = idOf(note.value)
@@ -1606,6 +1773,7 @@ async function restoreRouteEditor() {
     ++editorSequence
     editorReady = false
     editorOpen.value = false
+    mobileLineDraft.value = null
     return
   }
   if (id) await initializeExisting({ ID: Number(id) })
@@ -1638,6 +1806,7 @@ onActivated(() => {
 onDeactivated(() => {
   persistEditorDraft()
   persistListState()
+  mobileLineDraft.value = null
   viewActive = false
   editorReady = false
   ++editorSequence
@@ -1674,7 +1843,26 @@ watch(() => [route.query.whDelivery, route.query.whId, route.query.whNew, route.
 .delivery-list-table { flex: 1; min-height: 0; }
 .delivery-mobile-list, .delivery-mobile-pagination { display: none; }
 .delivery-mobile-filter-toggle, .delivery-mobile-audit-toggle { display: none; }
-.delivery-mobile-details { display: none; }
+.delivery-mobile-details, .delivery-mobile-header { display: none; }
+.delivery-line-sheet { max-height: 70dvh; overflow: auto; padding: 0 2px env(safe-area-inset-bottom); }
+.delivery-line-sheet-title { margin: 0 0 12px; overflow-wrap: anywhere; }
+.delivery-line-sheet :deep(.el-select) { width: 100%; }
+.delivery-line-sheet :deep(.el-form-item) { margin-bottom: 18px; }
+.delivery-line-sheet :deep(.el-input__wrapper), .delivery-line-sheet :deep(.el-select__wrapper) { min-height: 44px; }
+.delivery-line-sheet-numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); gap: 8px; margin-bottom: 12px; }
+.delivery-line-sheet-number { display: grid; grid-template-columns: minmax(0, 1fr) 44px; gap: 4px; align-items: end; align-content: start; }
+.delivery-line-sheet-number .cell-error { grid-column: 1 / -1; }
+.delivery-mobile-back { display: none; }
+.delivery-line-sheet-numbers label { display: grid; align-content: start; gap: 4px; min-width: 0; color: var(--el-text-color-regular); }
+.delivery-line-sheet-numbers input, .delivery-mobile-line-filters input, .delivery-mobile-line-filters select { box-sizing: border-box; width: 100%; min-width: 0; min-height: 44px; border: 1px solid var(--el-border-color); border-radius: 4px; padding: 4px 8px; color: var(--el-text-color-primary); background: var(--el-bg-color); font: inherit; font-size: 16px; }
+.delivery-line-sheet-numbers input[aria-invalid="true"] { border-color: var(--el-color-danger); }
+.delivery-line-sheet-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.delivery-line-sheet-actions :deep(.el-button) { min-height: 44px; margin-left: 0; }
+.delivery-line-sheet-choice { display: inline-flex; align-items: center; min-height: 44px; gap: 4px; }
+.delivery-line-sheet-footer { position: sticky; bottom: 0; padding-top: 8px; margin-top: 8px; background: var(--el-bg-color); }
+.delivery-line-sheet-number button, .delivery-line-sheet-footer button, .delivery-mobile-modes button { min-height: 44px; padding: 0 8px; border: 1px solid var(--el-border-color); border-radius: 4px; background: var(--el-bg-color); color: var(--el-text-color-primary); font: inherit; }
+.delivery-line-sheet-footer button:last-child, .delivery-mobile-modes button[aria-pressed="true"] { border-color: var(--el-color-primary); color: var(--el-color-white); background: var(--el-color-primary); }
+.delivery-line-sheet-footer button:disabled { opacity: .55; }
 .delivery-more-toggle { display: none; }
 .delivery-secondary-actions { display: contents; }
 .delivery-status { font-size: 16px; }
@@ -1726,9 +1914,9 @@ watch(() => [route.query.whDelivery, route.query.whId, route.query.whNew, route.
  .delivery-row-actions :deep(.el-button + .el-button) { margin-left: 0; }
  .delivery-editor > .el-alert { margin-bottom: 12px; }
 @media (max-width: 767px) {
-  .delivery-list-toolbar, .delivery-detail-navigation, .delivery-detail-actions, .editor-tool-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
-  .delivery-list-toolbar :deep(.el-button), .delivery-detail-navigation :deep(.el-button), .delivery-detail-actions :deep(.el-button), .editor-tool-actions :deep(.el-button), .delivery-detail-heading-actions :deep(.el-button) { min-height: 44px; margin-left: 0; }
-  .delivery-more-toggle { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 15px; border: 1px solid var(--el-border-color); border-radius: 4px; color: var(--el-text-color-regular); background: var(--el-bg-color); font: inherit; cursor: pointer; }
+  .delivery-list-toolbar, .delivery-detail-navigation, .delivery-detail-actions, .editor-tool-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+  .delivery-list-toolbar :deep(.el-button), .delivery-detail-navigation :deep(.el-button), .delivery-detail-actions :deep(.el-button), .editor-tool-actions :deep(.el-button), .delivery-detail-heading-actions :deep(.el-button), .delivery-mobile-pagination :deep(.el-button) { min-height: 44px; margin-left: 0; padding-inline: 8px; font-size: 13px; }
+  .delivery-more-toggle { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 8px; border: 1px solid var(--el-border-color); border-radius: 4px; color: var(--el-text-color-regular); background: var(--el-bg-color); font: inherit; font-size: 13px; cursor: pointer; }
   .delivery-more-toggle:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 2px; }
   .delivery-list-toolbar:not(.is-more-open) .delivery-secondary-actions, .delivery-detail-footer:not(.is-more-open) .delivery-secondary-actions, .editor-tool-actions:not(.is-more-open) .delivery-secondary-actions { display: none; }
   .delivery-detail-footer { max-width: 100%; }
@@ -1759,19 +1947,37 @@ watch(() => [route.query.whDelivery, route.query.whId, route.query.whNew, route.
   .delivery-detail-heading-actions { flex-wrap: wrap; }
   .delivery-detail-scroll { overflow: visible; padding-inline: 0; }
   .detail-table, .detail-drag-preview, .delivery-mobile-details + .editor-hint { display: none; }
-  .delivery-mobile-details { display: grid; gap: 12px; }
-  .delivery-mobile-detail-card { padding: 16px; border: 1px solid var(--el-border-color); border-radius: 8px; min-width: 0; }
-  .delivery-mobile-detail-card.is-selected { border-color: var(--el-color-primary); background: var(--el-color-primary-light-9); }
-  .delivery-mobile-detail-heading, .delivery-mobile-detail-select, .delivery-mobile-detail-actions { display: flex; align-items: center; gap: 8px; }
-  .delivery-mobile-detail-heading { justify-content: space-between; }
-  .delivery-mobile-detail-select { min-height: 44px; }
-  .delivery-mobile-detail-select input { width: 20px; height: 20px; }
-  .delivery-mobile-detail-field { display: grid; gap: 4px; margin-top: 12px; min-width: 0; overflow-wrap: anywhere; }
-  .delivery-mobile-detail-field > label { color: var(--el-text-color-secondary); }
-  .delivery-mobile-detail-field :deep(.el-input__wrapper), .delivery-mobile-detail-field :deep(.el-select__wrapper) { min-height: 44px; }
-  .delivery-mobile-detail-actions { flex-wrap: wrap; margin-top: 12px; }
-  .delivery-mobile-detail-actions :deep(.el-button) { min-height: 44px; margin-left: 0; }
-  .editor-tools { position: static; }
+  .delivery-mobile-header { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; width: 100%; min-height: 56px; margin-bottom: 8px; padding: 6px 8px; border: 1px solid var(--el-border-color-light); border-radius: 4px; background: var(--el-fill-color-light); color: var(--el-text-color-primary); text-align: left; font: inherit; }
+  .delivery-mobile-header > span { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+  .delivery-mobile-header > span > span, .delivery-mobile-progress { color: var(--el-text-color-regular); font-size: 12px; }
+  .delivery-mobile-header > span:nth-child(2) { max-width: 34vw; text-align: right; font-variant-numeric: tabular-nums; }
+  .delivery-mobile-header > span:last-child { color: var(--el-color-primary); font-size: 12px; }
+  .editor-header:not(.is-mobile-open), .editor-tools:not(.is-mobile-editing), .editor-tools .editor-hint { display: none; }
+  .editor-header { margin-top: 12px; }
+  .editor-tools { position: static; margin-bottom: 4px; }
+  .delivery-mobile-back { display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px; border: 0; color: var(--el-color-primary); background: transparent; font: inherit; }
+  .delivery-detail-heading { column-gap: 8px; row-gap: 4px; }
+  .delivery-detail-heading h2 { font-size: 16px; }
+  .delivery-detail-heading-actions { margin-left: 0; }
+  .delivery-detail-footer:not(.is-more-open) .delivery-mobile-extra-action { display: none; }
+  .delivery-detail-footer { position: sticky; bottom: 0; z-index: 6; }
+  .delivery-detail-footer.is-more-open { align-items: flex-start; max-height: 42dvh; overflow: auto; }
+  .delivery-mobile-details { display: block; }
+  .delivery-mobile-line-tools { position: sticky; top: 0; z-index: 5; padding: 4px 0 6px; background: var(--el-bg-color); border-bottom: 1px solid var(--el-border-color); }
+  .delivery-mobile-line-toolbar, .delivery-mobile-modes { display: flex; align-items: center; gap: 6px; }
+  .delivery-mobile-line-toolbar { min-height: 44px; flex-wrap: wrap; }
+  .delivery-mobile-modes { margin-left: auto; }
+  .delivery-mobile-line-filters { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; margin-top: 4px; }
+  .delivery-mobile-line { display: flex; min-height: 52px; border-bottom: 1px solid var(--el-border-color-lighter); }
+  .delivery-mobile-line-check { flex: 0 0 44px; display: grid; place-items: center; min-height: 44px; }
+  .delivery-mobile-line-check input { width: 18px; height: 18px; }
+  .delivery-mobile-line-body { display: grid; align-content: center; gap: 2px; flex: 1; min-width: 0; padding: 5px 4px; border: 0; background: transparent; color: var(--el-text-color-primary); font: inherit; text-align: left; overflow-wrap: anywhere; }
+  button.delivery-mobile-line-body:active { background: var(--el-fill-color-light); }
+  .delivery-mobile-line-main, .delivery-mobile-line-meta { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .delivery-mobile-line-meta, .delivery-mobile-line-note, .delivery-mobile-line-number { color: var(--el-text-color-regular); font-size: 12px; }
+  .delivery-mobile-line-amount { flex: 0 1 auto; text-align: right; font-variant-numeric: tabular-nums; }
+  .delivery-mobile-line-amount.is-negative { color: var(--el-color-danger); }
+  .delivery-mobile-empty { padding: 8px 4px; color: var(--el-text-color-regular); }
   .delivery-detail-actions { justify-content: flex-start; }
   .delivery-detail-footer { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
 }

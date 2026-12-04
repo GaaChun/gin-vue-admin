@@ -7,9 +7,10 @@
     :show-close="false"
     class="gva-theme-drawer"
   >
-    <template #header>
-      <div class="flex items-center justify-between w-full px-6 py-4 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-700">
-        <h2 class="text-xl font-semibold gva-theme-text-main gva-theme-font">系统配置</h2>
+    <template #header="{ titleId, titleClass }">
+      <div class="system-setting-heading flex items-center justify-between w-full px-6 py-4 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-700">
+        <el-button v-if="device === 'mobile'" class="system-setting-back" @click="drawer = false">返回</el-button>
+        <h2 :id="titleId" :class="titleClass" class="text-xl font-semibold gva-theme-text-main gva-theme-font">系统配置</h2>
         <el-button
           type="primary"
           size="small"
@@ -22,14 +23,16 @@
       </div>
     </template>
 
-    <div class="bg-white dark:bg-gray-900 px-6">
-      <div class="px-8 pt-4 pb-6">
+    <div class="system-setting-content bg-white dark:bg-gray-900 px-6">
+      <div class="system-setting-tab-strip px-8 pt-4 pb-6">
         <div class="flex justify-center">
           <div class="inline-flex bg-gray-100 dark:bg-gray-800 rounded-xl p-1.5 border border-gray-200 dark:border-gray-700 shadow-sm">
-            <div
+            <button
+              type="button"
               v-for="tab in tabs"
               :key="tab.key"
-              class="px-4 py-2 text-base text-center cursor-pointer font-medium rounded-lg transition-all duration-150 ease-in-out min-w-[80px]"
+              :aria-pressed="activeTab === tab.key"
+              class="system-setting-tab border-0 bg-transparent px-4 py-2 text-base text-center cursor-pointer font-medium rounded-lg transition-all duration-150 ease-in-out min-w-[80px]"
               :class="[
                 activeTab === tab.key
                   ? 'text-white shadow-md transform -translate-y-0.5'
@@ -39,7 +42,7 @@
               @click="activeTab = tab.key"
             >
               {{ tab.label }}
-            </div>
+            </button>
           </div>
         </div>
       </div>
@@ -132,6 +135,15 @@
 
   .el-drawer__body {
     @apply p-0;
+  }
+
+  @media (max-width: 991px) {
+    .system-setting-heading { gap: 8px; padding: 6px 12px; }
+    .system-setting-heading h2 { flex: 1; margin: 0; font-size: 16px; }
+    .system-setting-back, .system-setting-heading .reset-btn { min-height: 44px; margin-left: 0; padding-inline: 8px; font-size: 13px; }
+    .system-setting-content { padding-inline: 12px; }
+    .system-setting-tab-strip { padding: 8px 0 12px; }
+    .system-setting-tab { min-height: 44px; min-width: 64px; padding-inline: 8px; font-size: 13px; }
   }
 }
 

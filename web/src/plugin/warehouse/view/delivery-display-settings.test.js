@@ -4,15 +4,17 @@ import { flushPromises, shallowMount } from '@vue/test-utils'
 import Settings from './delivery-display-settings.vue'
 import { DISPLAY_SETTING_KEY } from '../delivery-display'
 
-const mocks = vi.hoisted(() => ({ user: null, setSelfSetting: vi.fn(), confirm: vi.fn(), success: vi.fn(), guard: null }))
+const mocks = vi.hoisted(() => ({ user: null, route: null, setSelfSetting: vi.fn(), confirm: vi.fn(), success: vi.fn(), guard: null }))
 vi.mock('@/api/user', () => ({ setSelfSetting: mocks.setSelfSetting }))
 vi.mock('@/pinia/modules/user', () => ({ useUserStore: () => mocks.user }))
-vi.mock('vue-router', () => ({ onBeforeRouteLeave: guard => { mocks.guard = guard } }))
+vi.mock('vue-router', () => ({ useRoute: () => mocks.route, RouterLink: { name: 'RouterLink', props: ['to'], template: '<a><slot /></a>' }, onBeforeRouteLeave: guard => { mocks.guard = guard } }))
 vi.mock('element-plus', () => ({ ElMessage: { success: mocks.success }, ElMessageBox: { confirm: mocks.confirm } }))
 let wrapper
-function mountSettings() {
+function mountSettings(query = {}) {
+  mocks.route = { query }
   mocks.user = reactive({ userInfo: { ID: 1, originSetting: { primaryColor: '#123456' } }, ResetUserInfo: vi.fn(function (value) { this.userInfo = { ...this.userInfo, ...value } }) })
   wrapper = shallowMount(Settings, { global: { directives: { loading: () => {} }, stubs: {
+    RouterLink: false,
     draggable: { props: ['modelValue'], setup: (props, { slots }) => () => h('div', [
       ...(props.modelValue || []).map((element, index) => slots.item?.({ element, index })),
       slots.footer?.()
@@ -77,6 +79,15 @@ it('confirms unsaved route navigation and cancels leaving when dismissed', async
   expect(await mocks.guard()).toBe(false)
   mocks.confirm.mockResolvedValue('confirm')
   expect(await mocks.guard()).toBe(true)
+})
+it.each([
+  [{}, '返回送货单', 'warehouseDelivery'],
+  [{ from: 'reconciliation' }, '返回对账表', 'warehouseReconciliation']
+])('links the settings page back to its business view', (query, label, name) => {
+  mountSettings(query)
+  const back = wrapper.getComponent({ name: 'RouterLink' })
+  expect(back.text()).toBe(label)
+  expect(back.props('to')).toEqual({ name })
 })
 it('refreshes external current-account settings only while the draft is clean', async () => {
   const state = mountSettings()
