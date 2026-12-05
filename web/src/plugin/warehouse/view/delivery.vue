@@ -297,7 +297,7 @@
             <div v-for="field in mobileNumericFields" :key="field.key" class="delivery-line-sheet-number">
               <label>
                 {{ field.label }}
-                <input :data-line-number="field.key" :value="mobileLineDraft[field.key] ?? ''" type="text" inputmode="decimal" :disabled="!canEdit" :aria-invalid="!!mobileLineDraft.errors[field.key]" @input="inputNumber(mobileLineDraft, field.key, $event.target.value)" @focus="selectInputText" />
+                <input :data-line-number="field.key" :value="mobileLineDraft[field.key] ?? ''" type="text" inputmode="decimal" :disabled="!canEdit" :aria-invalid="!!mobileLineDraft.errors[field.key]" @input="inputMobileNumber($event, field.key)" @blur="commitNumber(mobileLineDraft, field.key)" @focus="selectInputText" />
               </label>
               <button type="button" :aria-label="`切换${field.label}正负号`" :disabled="!canEdit" @click="toggleMobileNumberSign(field.key)">±</button>
               <span v-if="mobileLineDraft.errors[field.key]" class="cell-error">{{ mobileLineDraft.errors[field.key] }}</span>
@@ -313,7 +313,7 @@
           <el-button type="danger" :disabled="!canEdit" @click="removeMobileLine">移除</el-button>
         </div>
         <div class="delivery-line-sheet-actions delivery-line-sheet-footer">
-          <button type="button" :disabled="rowsLoading" @click="closeMobileLine()">取消</button>
+          <button type="button" :disabled="rowsLoading || saving" @click="closeMobileLine()">取消</button>
           <button type="button" :disabled="!canEdit" @click="applyMobileLine(false)">应用明细</button>
           <button type="button" :disabled="!canEdit" @click="applyMobileLine(true)">应用并继续</button>
         </div>
@@ -630,7 +630,7 @@ function openMobileLine(row) {
   mobileLineDraft.value = row ? { ...row, errors: { ...row.errors }, keyword: '', composing: false, materialOpen: false, unitOpen: false } : emptyRow()
 }
 function closeMobileLine(done) {
-  if (rowsLoading.value) return
+  if (rowsLoading.value || saving.value) return
   mobileLineDraft.value = null
   done?.()
 }
@@ -658,8 +658,10 @@ async function applyMobileLine(advance) {
     if (lineCheckSignature(draft) !== lineCheckSignature(row)) mobileChecks.delete(row.rowKey)
     Object.assign(row, draft)
   } else rows.value.push(draft)
-  if (!advance) return closeMobileLine()
-  if (!next && (mobileLineFilter.value !== 'all' || mobileLineSearch.value.trim())) return closeMobileLine()
+  const continueEditing = advance && (next || (mobileLineFilter.value === 'all' && !mobileLineSearch.value.trim()))
+  if (!continueEditing) closeMobileLine()
+  await autoSaveLine(row || draft, !!continueEditing)
+  if (!continueEditing || !canEdit.value || mobileLineDraft.value !== draft) return
   openMobileLine(next)
   if (next?.materialId) {
     await nextTick()
@@ -1494,6 +1496,10 @@ function inputNumber(row, field, value) {
   row[field] = point < 0 ? text : text.slice(0, point + 1) + text.slice(point + 1).replace(/\./g, '')
   clearFieldError(row, field)
 }
+function inputMobileNumber(event, field) {
+  inputNumber(mobileLineDraft.value, field, event.target.value)
+  event.target.value = mobileLineDraft.value[field]
+}
 function clearFieldError(row, field) {
   delete row.errors[field]
   Object.assign(row, updateDeliveryNumber(row, field))
@@ -1600,9 +1606,9 @@ function reportEditorError(error) {
   }
   showError(error)
 }
-async function save(continueNew = false, review = false, forClose = false, automatic = false) {
+async function save(continueNew = false, review = false, forClose = false, automatic = false, appliedMobileDraft = false) {
   if (!canEdit.value || (!idOf(note.value) && !reservation.token)) return false
-  if (mobileLineDraft.value) { ElMessage.error('请先应用或取消正在录入的明细'); return false }
+  if (mobileLineDraft.value && !appliedMobileDraft) { ElMessage.error('请先应用或取消正在录入的明细'); return false }
   if (!form.brandId || !form.deliveredAt) {
     mobileHeaderOpen.value = true
     ElMessage.error('请选择客户和送货日期')
@@ -1754,14 +1760,17 @@ watch(() => routeTabKey(route), () => {
 sessionStorage.removeItem(sessionKey('listState'))
 restoreListState()
 watch(() => displaySettings.value.filters, clearHiddenFilters, { deep: true })
-watch(activeRowKey, async (key, previous) => {
-  if (!previous || key === previous || !currentView() || !editorReady || !canEdit.value || !dirty.value || conflictMessage.value) return
-  const row = rows.value.find(item => item.rowKey === previous)
+async function autoSaveLine(row, appliedMobileDraft = false) {
+  if (!currentView() || !editorReady || !canEdit.value || !dirty.value || conflictMessage.value) return
   if (!row || isEmptyRow(row) || !row.materialId || !row.materialUnitId) return
   for (const field of ['quantity', 'unitPrice', 'amount']) commitNumber(row, field)
   const populated = rows.value.filter(item => !isEmptyRow(item))
   if (!form.brandId || !form.deliveredAt || populated.some(item => !item.materialId || !item.materialUnitId || ['quantity', 'unitPrice', ...(item.amountEdited ? ['amount'] : [])].some(field => decimalError(item[field], field)))) return
-  await save(false, false, false, true)
+  await save(false, false, false, true, appliedMobileDraft)
+}
+watch(activeRowKey, async (key, previous) => {
+  if (!previous || key === previous) return
+  await autoSaveLine(rows.value.find(item => item.rowKey === previous))
 })
 watch([form, rows, reservation, detailSortBy, detailSortOrder, lineCategoryId], persistEditorDraft, { deep: true })
 watch([filters, page, pageSize, sortBy, sortOrder, moreFiltersOpen], () => {

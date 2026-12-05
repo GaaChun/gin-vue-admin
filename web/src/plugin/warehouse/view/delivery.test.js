@@ -1734,7 +1734,7 @@ it('discloses detail and editor secondary actions without changing their behavio
   expect(editorToggle.attributes('aria-expanded')).toBe('false')
 })
 
-it('checks compact mobile lines locally, applies an edit and continues without saving the document', async () => {
+it('checks compact mobile lines locally and saves each applied edit', async () => {
   const state = await mountEditableDelivery()
   state.rows[0].materialName = '不锈钢垫片'
   state.rows[0].specification = 'Φ8'
@@ -1762,23 +1762,31 @@ it('checks compact mobile lines locally, applies an edit and continues without s
   expect(mobile.find('input[aria-label^="核对第"]').exists()).toBe(false)
   await lines()[0].get('button').trigger('click')
   const sheet = () => wrapper.get('.delivery-line-sheet')
+  const quantity = sheet().get('[data-line-number="quantity"]')
+  await quantity.setValue('a')
+  expect(quantity.element.value).toBe('')
+  await quantity.setValue('a')
+  expect(quantity.element.value).toBe('')
   await sheet().get('[data-line-number="quantity"]').setValue('3.1250')
   await sheet().get('button[aria-label="切换数量正负号"]').trigger('click')
   await sheet().get('[data-line-number="amount"]').setValue('-10.50')
   expect(state.rows[0].quantity).toBe('3')
+  const sheetElement = sheet().element
   await button(sheet(), '应用并继续').trigger('click')
+  expect(sheet().element).toBe(sheetElement)
+  await flushPromises()
+  expect(sheet().element).toBe(sheetElement)
   expect(sheet().text()).toContain('第 2 行')
   await sheet().get('[data-line-number="quantity"]').setValue('99')
   await button(sheet(), '取消').trigger('click')
   expect(wrapper.find('.delivery-line-sheet').exists()).toBe(false)
-  expect(mocks.request.mock.calls.some(([{ url }]) => url.endsWith('/update'))).toBe(false)
+  expect(mocks.request.mock.calls.filter(([{ url }]) => url.endsWith('/update'))).toHaveLength(1)
   await checkMode.setValue(true)
   expect(mobile.text()).toContain('本次已核 0/2')
   await filter.setValue('exception')
   expect(lines()).toHaveLength(1)
   expect(lines()[0].text()).toContain('¥ -10.5')
   expect(wrapper.get('.delivery-mobile-header').text()).toContain('¥ -10.40')
-  await wrapper.findAll('.delivery-detail-footer el-button').find(item => item.text() === '保存').trigger('click')
   await flushPromises()
   const update = mocks.request.mock.calls.find(([{ url }]) => url.endsWith('/update'))[0]
   expect(update.data.details).toMatchObject([
