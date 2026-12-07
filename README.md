@@ -144,6 +144,14 @@ make build-web-local
 ```
 生成文件：`output/dist.tar.gz`。
 
+部署前端静态资源到 Cloudflare Worker（需要 Node.js、pnpm 和有 Workers 编辑权限的 API Token）：
+```bash
+export CLOUDFLARE_API_TOKEN='你的 API Token'
+export CLOUDFLARE_ACCOUNT_ID='你的账户 ID'
+make build-web-deploy-cf
+```
+默认部署到 `gva-front`；可通过 `CLOUDFLARE_WORKER_NAME` 指定其他 Worker。部署会替换该 Worker 的代码和静态资源，保留已有环境变量；若该 Worker 使用其他绑定、路由或配置，应先在 Wrangler 配置中声明。该命令使用生产环境前端配置，后端 API 仍需独立部署，并允许 Worker 域名跨域访问。不要将凭据提交到仓库。
+
 ### 2.3 swagger自动化API文档
 
 #### 2.3.1 安装 swagger

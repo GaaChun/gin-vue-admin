@@ -234,14 +234,12 @@
               <input v-else type="checkbox" :aria-label="`核对第 ${index + 1} 行`" :checked="mobileLineChecked(row)" @change="markMobileLine(row, $event.target.checked)" />
             </label>
             <component :is="mobileEditing ? 'button' : 'div'" v-bind="mobileEditing ? { type: 'button', disabled: !canEdit } : {}" class="delivery-mobile-line-body" @click="mobileEditing && openMobileLine(row)">
-              <span class="delivery-mobile-line-main">
+              <span class="delivery-mobile-line-identity">
                 <strong><span class="delivery-mobile-line-number">{{ index + 1 }}.</span> {{ (mobileColumns.has('materialName') && row.materialName) || (mobileColumns.has('materialCode') && row.materialCode) || (isEmptyRow(row) ? '空行' : '物料明细') }}</strong>
-                <strong v-if="mobileColumns.has('amount')" class="delivery-mobile-line-amount" :class="{ 'is-negative': parseScaled(rowAmount(row), 2) < 0n }">¥ {{ rowAmount(row) }}</strong>
+                <span class="delivery-mobile-line-meta">{{ [mobileColumns.has('materialName') && row.materialName && mobileColumns.has('materialCode') && row.materialCode, mobileColumns.has('specification') && row.specification, mobileColumns.has('unitName') && row.unitName].filter(Boolean).join(' · ') }}</span>
               </span>
-              <span class="delivery-mobile-line-meta">
-                <span>{{ [mobileColumns.has('materialName') && row.materialName && mobileColumns.has('materialCode') && row.materialCode, mobileColumns.has('specification') && row.specification, mobileColumns.has('unitName') && row.unitName].filter(Boolean).join(' · ') }}</span>
-                <span v-if="mobileColumns.has('quantity') || mobileColumns.has('unitPrice')" class="delivery-mobile-line-amount">{{ mobileColumns.has('quantity') ? row.quantity || '—' : '' }}{{ mobileColumns.has('quantity') && mobileColumns.has('unitPrice') ? ' × ' : '' }}{{ mobileColumns.has('unitPrice') ? `¥ ${row.unitPrice || '—'}` : '' }}</span>
-              </span>
+              <span v-if="mobileColumns.has('quantity') || mobileColumns.has('unitPrice')" class="delivery-mobile-line-calculation">{{ mobileColumns.has('quantity') ? row.quantity || '—' : '' }}{{ mobileColumns.has('quantity') && mobileColumns.has('unitPrice') ? ' × ' : '' }}{{ mobileColumns.has('unitPrice') ? `¥ ${row.unitPrice || '—'}` : '' }}</span>
+              <strong v-if="mobileColumns.has('amount')" class="delivery-mobile-line-amount" :class="{ 'is-negative': parseScaled(rowAmount(row), 2) < 0n }">¥ {{ rowAmount(row) }}</strong>
               <span v-if="mobileColumns.has('remark') && row.remark" class="delivery-mobile-line-note">备注：{{ row.remark }}</span>
               <span v-if="Object.keys(row.errors).length" class="cell-error">{{ Object.values(row.errors).join('；') }}</span>
             </component>
@@ -1998,15 +1996,17 @@ watch(() => [route.query.whDelivery, route.query.whId, route.query.whNew, route.
   .delivery-mobile-line-tools { position: sticky; top: 0; z-index: 5; padding: 4px 0 6px; background: var(--el-bg-color); border-bottom: 1px solid var(--el-border-color); }
   .delivery-mobile-line-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: var(--gva-mobile-button-height); flex-wrap: wrap; }
   .delivery-mobile-line-filters { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; margin-top: 4px; }
-  .delivery-mobile-line { display: flex; min-height: 52px; border-bottom: 1px solid var(--el-border-color-lighter); }
+  .delivery-mobile-line { display: flex; min-height: 64px; border-bottom: 1px solid var(--el-border-color-lighter); }
   .delivery-mobile-line-check { flex: 0 0 44px; display: grid; place-items: center; min-height: 44px; }
   .delivery-mobile-line-check input { width: 18px; height: 18px; }
-  .delivery-mobile-line-body { display: grid; align-content: center; gap: 2px; flex: 1; min-width: 0; padding: 5px 4px; border: 0; background: transparent; color: var(--el-text-color-primary); font: inherit; text-align: left; overflow-wrap: anywhere; }
+  .delivery-mobile-line-body { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: center; gap: 2px 6px; flex: 1; min-width: 0; padding: 8px 4px; border: 0; background: transparent; color: var(--el-text-color-primary); font: inherit; text-align: left; overflow-wrap: anywhere; }
   button.delivery-mobile-line-body:active { background: var(--el-fill-color-light); }
-  .delivery-mobile-line-main, .delivery-mobile-line-meta { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-  .delivery-mobile-line-meta, .delivery-mobile-line-note, .delivery-mobile-line-number { color: var(--el-text-color-regular); font-size: 12px; }
-  .delivery-mobile-line-amount { flex: 0 1 auto; text-align: right; font-variant-numeric: tabular-nums; }
+  .delivery-mobile-line-identity { display: grid; gap: 4px; min-width: 0; font-size: 16px; }
+  .delivery-mobile-line-meta, .delivery-mobile-line-note { color: var(--el-text-color-regular); font-size: 14px; }
+  .delivery-mobile-line-calculation { grid-column: 2; color: var(--el-text-color-regular); font-size: 16px; text-align: center; font-variant-numeric: tabular-nums; }
+  .delivery-mobile-line-amount { grid-column: 3; text-align: right; font-size: 18px; font-variant-numeric: tabular-nums; }
   .delivery-mobile-line-amount.is-negative { color: var(--el-color-danger); }
+  .delivery-mobile-line-note, .delivery-mobile-line-body > .cell-error { grid-column: 1 / -1; }
   .delivery-mobile-empty { padding: 8px 4px; color: var(--el-text-color-regular); }
   .delivery-detail-actions { justify-content: flex-start; }
   .delivery-detail-footer { padding-bottom: max(12px, env(safe-area-inset-bottom)); }

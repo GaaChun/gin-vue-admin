@@ -45,3 +45,4 @@ worktrees/
 
 devDocs/
 output/
+/deploy.sh

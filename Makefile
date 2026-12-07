@@ -17,6 +17,13 @@ REPOSITORY          = registry.cn-hangzhou.aliyuncs.com/${IMAGE_NAME}
 TAGS_OPT           ?= latest
 PLUGIN             ?= email
 
+# Cloudflare Workers 凭据从环境变量或 make 参数提供，不要将密钥提交到仓库。
+CLOUDFLARE_API_TOKEN   ?=
+CLOUDFLARE_ACCOUNT_ID  ?=
+CLOUDFLARE_WORKER_NAME ?= gva-front
+export CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_WORKER_NAME
+.PHONY: build-web-deploy-cf
+
 #容器环境前后端共同打包
 build: build-web build-server
 	docker run --name build-local --rm -v $(shell pwd):/go/src/${PROJECT_NAME} -w /go/src/${PROJECT_NAME} ${BUILD_IMAGE_SERVER} make build-local
@@ -53,6 +60,14 @@ build-web-local:
 	@cd web/ && if [ -d "dist" ];then rm -rf dist; else echo "OK!"; fi \
 	&& corepack pnpm config set registry https://mirrors.cloud.tencent.com/npm/ && corepack pnpm install && corepack pnpm run build \
 	&& mkdir -p ../output && (cd dist && tar -zc ./* -f dist.tar.gz && mv dist.tar.gz ../../output/)
+
+# 构建并部署静态前端到 Cloudflare Worker
+build-web-deploy-cf:
+	@test -n "$$CLOUDFLARE_API_TOKEN" || { echo "请设置 CLOUDFLARE_API_TOKEN" >&2; exit 1; }
+	@test -n "$$CLOUDFLARE_ACCOUNT_ID" || { echo "请设置 CLOUDFLARE_ACCOUNT_ID" >&2; exit 1; }
+	@test -n "$$CLOUDFLARE_WORKER_NAME" || { echo "请设置 CLOUDFLARE_WORKER_NAME" >&2; exit 1; }
+	@$(MAKE) build-web-local
+	@cd web && npx --yes wrangler@4 deploy --assets ./dist --name "$$CLOUDFLARE_WORKER_NAME" --keep-vars
 
 #本地环境打包后端
 build-server-local:
