@@ -228,20 +228,21 @@ func TestCustomerStatementCrossYearAndEmptyDepartmentRetainTextAndLayout(t *test
 
 func TestCustomerStatementAmountModesRoundLinesBeforeSumming(t *testing.T) {
 	for _, test := range []struct {
-		name    string
-		amounts []string
-		floor   string
-		normal  string
-		xinhui  string
+		name      string
+		amounts   []string
+		floor     string
+		normal    string
+		xinhui    string
+		inclusive string
 	}{
-		{"whole", []string{"10"}, "10", "10", "10"},
-		{"below half", []string{"10.4"}, "10", "10.4", "10"},
-		{"exact half", []string{"10.5"}, "10.5", "10.5", "10.5"},
-		{"below threshold", []string{"10.79"}, "10.5", "10.79", "10.5"},
-		{"exact threshold", []string{"10.8"}, "10.5", "10.8", "10.5"},
-		{"above threshold", []string{"10.81"}, "10.5", "10.81", "11"},
-		{"below next whole", []string{"10.99"}, "10.5", "10.99", "11"},
-		{"round each line not aggregate", []string{"10.4", "10.99"}, "20.5", "21.39", "21"},
+		{"whole", []string{"10"}, "10", "10", "10", "10"},
+		{"below half", []string{"10.4"}, "10", "10.4", "10", "10"},
+		{"exact half", []string{"10.5"}, "10.5", "10.5", "10.5", "10.5"},
+		{"below threshold", []string{"10.79"}, "10.5", "10.79", "10.5", "10.5"},
+		{"exact threshold", []string{"10.8"}, "10.5", "10.8", "10.5", "11"},
+		{"above threshold", []string{"10.81"}, "10.5", "10.81", "11", "11"},
+		{"below next whole", []string{"10.99"}, "10.5", "10.99", "11", "11"},
+		{"round each line not aggregate", []string{"10.4", "10.8"}, "20.5", "21.2", "20.5", "21"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			db, deliveries := persistedDeliveryFixture(t)
@@ -253,7 +254,7 @@ func TestCustomerStatementAmountModesRoundLinesBeforeSumming(t *testing.T) {
 				}
 			}
 			service := NewReconciliationService(db)
-			for _, mode := range []string{"floorHalf", "normal", "", "xinhuiDengjiaosha"} {
+			for _, mode := range []string{"floorHalf", "normal", "", "xinhuiDengjiaosha", "xinhuiDengjiaoshaInclusive"} {
 				input := req.CustomerStatementInput{BrandID: 1, MonthFrom: "2026-10", MonthTo: "2026-10", AmountMode: mode}
 				data, err := service.CustomerStatement(context.Background(), input)
 				if err != nil {
@@ -269,6 +270,9 @@ func TestCustomerStatementAmountModesRoundLinesBeforeSumming(t *testing.T) {
 				}
 				if mode == "xinhuiDengjiaosha" {
 					want = test.xinhui
+				}
+				if mode == "xinhuiDengjiaoshaInclusive" {
+					want = test.inclusive
 				}
 				for _, cell := range []string{"B3", "C3", "B6", "C6"} {
 					got := statementCell(t, book, "2026-10", cell)

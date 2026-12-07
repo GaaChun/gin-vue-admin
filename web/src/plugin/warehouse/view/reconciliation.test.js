@@ -200,7 +200,7 @@ it('exports delivery totals with floorHalf and resets both modes each time the d
   await start()
   await button('导出客户对账表').trigger('click')
   await flushPromises()
-  expect(wrapper.findAll('.radio-stub').map(item => item.text())).toEqual(['按部门', '按送货单', '正常', '向下取整', '新会邓滘沙'])
+  expect(wrapper.findAll('.radio-stub').map(item => item.text())).toEqual(['按部门', '按送货单', '正常', '向下取整', '新会邓滘沙（超.8进1）', '新会邓滘沙（满.8进1）'])
   await setSelect('请选择一位客户', 7)
   wrapper.findAllComponents(RadioGroup)[0].vm.$emit('update:modelValue', 'delivery')
   wrapper.findAllComponents(RadioGroup)[1].vm.$emit('update:modelValue', 'floorHalf')
@@ -213,15 +213,15 @@ it('exports delivery totals with floorHalf and resets both modes each time the d
   expect(wrapper.findAllComponents(RadioGroup).map(item => item.props('modelValue'))).toEqual(['department', 'normal'])
 })
 
-it('exports the selected 新会邓滘沙 amount mode', async () => {
+it.each(['xinhuiDengjiaosha', 'xinhuiDengjiaoshaInclusive'])('exports the selected 新会邓滘沙 amount mode %s', async (mode) => {
   mocks.exportCustomerStatement.mockResolvedValue()
   await start()
   await button('导出客户对账表').trigger('click')
   await setSelect('请选择一位客户', 7)
-  wrapper.findAllComponents(RadioGroup)[1].vm.$emit('update:modelValue', 'xinhuiDengjiaosha')
+  wrapper.findAllComponents(RadioGroup)[1].vm.$emit('update:modelValue', mode)
   await flushPromises()
   await button('确定导出').trigger('click')
-  expect(mocks.exportCustomerStatement).toHaveBeenCalledWith(expect.objectContaining({ amountMode: 'xinhuiDengjiaosha' }))
+  expect(mocks.exportCustomerStatement).toHaveBeenCalledWith(expect.objectContaining({ amountMode: mode }))
 })
 
 it('inherits the current unsaved customer and inclusive delivery months on every open while allowing independent edits', async () => {

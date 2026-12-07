@@ -39,8 +39,8 @@ func statementMonths(in req.CustomerStatementInput) (time.Time, time.Time, error
 // CustomerStatement uses the report's effective-state snapshot and current-name
 // resolution, independently of the page's optional filters, columns or pagination.
 func (s *ReconciliationService) CustomerStatement(ctx context.Context, in req.CustomerStatementInput) ([]byte, error) {
-	if in.AmountMode != "" && in.AmountMode != "normal" && in.AmountMode != "floorHalf" && in.AmountMode != "xinhuiDengjiaosha" {
-		return nil, domainError(ValidationFailed, "金额模式必须为normal、floorHalf或xinhuiDengjiaosha", "amountMode")
+	if in.AmountMode != "" && in.AmountMode != "normal" && in.AmountMode != "floorHalf" && in.AmountMode != "xinhuiDengjiaosha" && in.AmountMode != "xinhuiDengjiaoshaInclusive" {
+		return nil, domainError(ValidationFailed, "金额模式必须为normal、floorHalf、xinhuiDengjiaosha或xinhuiDengjiaoshaInclusive", "amountMode")
 	}
 	if in.DailyTotalMode != "" && in.DailyTotalMode != "department" && in.DailyTotalMode != "delivery" {
 		return nil, domainError(ValidationFailed, "单日合计模式必须为department或delivery", "dailyTotalMode")
@@ -70,7 +70,7 @@ func (s *ReconciliationService) CustomerStatement(ctx context.Context, in req.Cu
 	var data []byte
 	err = s.readSnapshot(ctx, statuses, func(lines []ReconciliationLine) error {
 		matched := filterLines(lines, req.ReconciliationFilters{BrandID: &in.BrandID, DeliveredFrom: &from, DeliveredTo: &until, Statuses: statuses})
-		if in.AmountMode == "floorHalf" || in.AmountMode == "xinhuiDengjiaosha" {
+		if in.AmountMode == "floorHalf" || in.AmountMode == "xinhuiDengjiaosha" || in.AmountMode == "xinhuiDengjiaoshaInclusive" {
 			// matched contains value copies, so export rounding cannot modify the snapshot.
 			two := decimal.NewFromInt(2)
 			for i := range matched {
@@ -80,7 +80,7 @@ func (s *ReconciliationService) CustomerStatement(ctx context.Context, in req.Cu
 				} else {
 					whole := amount.Floor()
 					fraction := amount.Sub(whole)
-					if fraction.GreaterThan(decimal.RequireFromString("0.8")) {
+					if fraction.GreaterThan(decimal.New(8, -1)) || (in.AmountMode == "xinhuiDengjiaoshaInclusive" && fraction.Equal(decimal.New(8, -1))) {
 						whole = whole.Add(decimal.NewFromInt(1))
 					} else if fraction.GreaterThanOrEqual(decimal.New(5, -1)) {
 						whole = whole.Add(decimal.NewFromFloat(0.5))
