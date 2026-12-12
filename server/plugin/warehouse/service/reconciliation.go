@@ -42,9 +42,12 @@ type QuantityBucket struct {
 }
 
 type ReportSummary struct {
-	Amount       *string `json:"amount,omitempty"`
-	Quantity     *string `json:"quantity,omitempty"`
-	BaseQuantity *string `json:"baseQuantity,omitempty"`
+	Amount                           *string `json:"amount,omitempty"`
+	AmountFloorHalf                  *string `json:"amountFloorHalf,omitempty"`
+	AmountXinhuiDengjiaosha          *string `json:"amountXinhuiDengjiaosha,omitempty"`
+	AmountXinhuiDengjiaoshaInclusive *string `json:"amountXinhuiDengjiaoshaInclusive,omitempty"`
+	Quantity                         *string `json:"quantity,omitempty"`
+	BaseQuantity                     *string `json:"baseQuantity,omitempty"`
 }
 
 type ReportProjection struct {
@@ -102,6 +105,9 @@ func ReconciliationColumns() []ReportColumn {
 		{ID: "baseQuantity", Label: "基本数量", Kind: ColumnMetric, DataType: "decimal", Scale: scale(10)},
 		{ID: "unitPrice", Label: "单价", Kind: ColumnMetric, DataType: "decimal", Scale: scale(4)},
 		{ID: "amount", Label: "金额", Kind: ColumnMetric, DataType: "decimal", Scale: scale(2)},
+		{ID: "amountFloorHalf", Label: "金额（向下取整至半元）", Kind: ColumnMetric, DataType: "decimal", Scale: scale(2)},
+		{ID: "amountXinhuiDengjiaosha", Label: "金额（超.8进1）", Kind: ColumnMetric, DataType: "decimal", Scale: scale(2)},
+		{ID: "amountXinhuiDengjiaoshaInclusive", Label: "金额（满.8进1）", Kind: ColumnMetric, DataType: "decimal", Scale: scale(2)},
 	}
 }
 
@@ -231,8 +237,8 @@ func (g *reportGroup) row(columns []ReportColumn) ReportRow {
 				values[column.ID] = nil
 				unavailable[column.ID] = "混合单价，不可直接合计"
 			}
-		case "amount":
-			values[column.ID] = stringPointer(sum(g.lines, func(line ReconciliationLine) decimal.Decimal { return line.Amount }).StringFixed(2))
+		case "amount", "amountFloorHalf", "amountXinhuiDengjiaosha", "amountXinhuiDengjiaoshaInclusive":
+			values[column.ID] = stringPointer(sumReportAmount(g.lines, column.ID).StringFixed(2))
 		}
 	}
 	if len(unavailable) == 0 {
@@ -449,6 +455,15 @@ func summary(lines []ReconciliationLine, columns []ReportColumn) ReportSummary {
 	if _, ok := selected["amount"]; ok {
 		result.Amount = stringPointer(sum(lines, func(line ReconciliationLine) decimal.Decimal { return line.Amount }).StringFixed(2))
 	}
+	if _, ok := selected["amountFloorHalf"]; ok {
+		result.AmountFloorHalf = stringPointer(sumReportAmount(lines, "amountFloorHalf").StringFixed(2))
+	}
+	if _, ok := selected["amountXinhuiDengjiaosha"]; ok {
+		result.AmountXinhuiDengjiaosha = stringPointer(sumReportAmount(lines, "amountXinhuiDengjiaosha").StringFixed(2))
+	}
+	if _, ok := selected["amountXinhuiDengjiaoshaInclusive"]; ok {
+		result.AmountXinhuiDengjiaoshaInclusive = stringPointer(sumReportAmount(lines, "amountXinhuiDengjiaoshaInclusive").StringFixed(2))
+	}
 	if _, ok := selected["quantity"]; ok {
 		result.Quantity = stringPointer(sum(lines, func(line ReconciliationLine) decimal.Decimal { return line.Quantity }).StringFixed(4))
 	}
@@ -515,6 +530,21 @@ func pageRows(rows []ReportRow, page, size int) []ReportRow {
 		end = len(rows)
 	}
 	return rows[start:end]
+}
+
+func sumReportAmount(lines []ReconciliationLine, column string) decimal.Decimal {
+	mode := ""
+	switch column {
+	case "amountFloorHalf":
+		mode = "floorHalf"
+	case "amountXinhuiDengjiaosha":
+		mode = "xinhuiDengjiaosha"
+	case "amountXinhuiDengjiaoshaInclusive":
+		mode = "xinhuiDengjiaoshaInclusive"
+	}
+	return sum(lines, func(line ReconciliationLine) decimal.Decimal {
+		return statementAmount(line.Amount, mode)
+	})
 }
 
 func sum(lines []ReconciliationLine, value func(ReconciliationLine) decimal.Decimal) decimal.Decimal {

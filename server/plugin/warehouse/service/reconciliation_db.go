@@ -241,6 +241,15 @@ func ReportSummaryLines(s ReportSummary) []string {
 	if s.Amount != nil {
 		result = append(result, "全局金额合计："+*s.Amount)
 	}
+	if s.AmountFloorHalf != nil {
+		result = append(result, "全局金额（向下取整至半元）合计："+*s.AmountFloorHalf)
+	}
+	if s.AmountXinhuiDengjiaosha != nil {
+		result = append(result, "全局金额（超.8进1）合计："+*s.AmountXinhuiDengjiaosha)
+	}
+	if s.AmountXinhuiDengjiaoshaInclusive != nil {
+		result = append(result, "全局金额（满.8进1）合计："+*s.AmountXinhuiDengjiaoshaInclusive)
+	}
 	if s.Quantity != nil {
 		result = append(result, "全局数量合计："+*s.Quantity)
 	}

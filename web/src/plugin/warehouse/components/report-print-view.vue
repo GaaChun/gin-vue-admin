@@ -9,7 +9,7 @@
         <tbody>
           <tr v-for="(row, index) in data.projection.list" :key="index">
             <td v-for="column in columns" :key="column.id">
-              {{ row.values[column.id] ?? '—' }}
+              {{ column.kind === 'metric' ? trimDecimal(row.values[column.id] ?? '—') : row.values[column.id] ?? '—' }}
               <span v-if="row.unavailable?.[column.id]">（{{ row.unavailable[column.id] }}）</span>
               <small v-if="column.id === 'baseQuantity' && row.baseUnits?.length">
                 基本单位：{{ row.baseUnits.map((item) => `${item.unitName} #${item.unitId}`).join('、') }}
@@ -26,6 +26,7 @@
 </template>
 <script setup>
 import { computed } from 'vue'
+import { trimDecimal } from '../delivery-input'
 import ReportSummary from './report-summary.vue'
 const props = defineProps({ data: { type: Object, default: null }, registry: { type: Array, default: () => [] }, generatedAt: { type: String, default: '' } })
 const columns = computed(() => (props.data?.projection.columns || []).map((id) => props.registry.find((column) => column.id === id)).filter(Boolean))

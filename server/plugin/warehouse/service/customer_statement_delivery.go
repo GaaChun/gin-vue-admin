@@ -2,7 +2,6 @@ package service
 
 import (
 	"bytes"
-	"sort"
 	"time"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/resource/excel"
@@ -13,19 +12,10 @@ import (
 // buildDeliveryCustomerStatement groups detail amounts by delivery identity, not
 // department or position; note IDs also provide a stable order within each day.
 func buildDeliveryCustomerStatement(customer string, from, until time.Time, lines []ReconciliationLine) ([]byte, error) {
-	months := make(map[string]map[int]map[uint]decimal.Decimal)
-	for _, line := range lines {
-		day := line.DeliveredAt.In(statementZone)
-		key := day.Format("2006-01")
-		if months[key] == nil {
-			months[key] = make(map[int]map[uint]decimal.Decimal)
-		}
-		if months[key][day.Day()] == nil {
-			months[key][day.Day()] = make(map[uint]decimal.Decimal)
-		}
-		amounts := months[key][day.Day()]
-		amounts[line.NoteID] = amounts[line.NoteID].Add(line.Amount)
-	}
+	return buildDeliveryStatementWorkbook(customer, aggregateCustomerStatement(from, until, lines, "", "delivery"))
+}
+
+func buildDeliveryStatementWorkbook(customer string, months []*statementMonth) ([]byte, error) {
 	book, err := excelize.OpenReader(bytes.NewReader(excel.CustomerStatementDeliveryTemplate))
 	if err != nil {
 		return nil, err
@@ -52,7 +42,8 @@ func buildDeliveryCustomerStatement(customer string, from, until time.Time, line
 	if err != nil {
 		return nil, err
 	}
-	for month := from; month.Before(until); month = month.AddDate(0, 1, 0) {
+	for _, data := range months {
+		month := data.month
 		sheet := month.Format("2006-01")
 		index, err := book.NewSheet(sheet)
 		if err != nil {
@@ -61,7 +52,7 @@ func buildDeliveryCustomerStatement(customer string, from, until time.Time, line
 		if err = book.CopySheet(sourceIndex, index); err != nil {
 			return nil, err
 		}
-		if err = fillDeliveryStatementMonth(book, sheet, customer, month, months[sheet], styles, width); err != nil {
+		if err = fillDeliveryStatementMonth(book, sheet, customer, month, data, styles, width); err != nil {
 			return nil, err
 		}
 	}
@@ -72,13 +63,8 @@ func buildDeliveryCustomerStatement(customer string, from, until time.Time, line
 	return workbookBytes(book)
 }
 
-func fillDeliveryStatementMonth(book *excelize.File, sheet, customer string, month time.Time, days map[int]map[uint]decimal.Decimal, styles map[string]int, width float64) error {
-	maxNotes := 0
-	for _, notes := range days {
-		if len(notes) > maxNotes {
-			maxNotes = len(notes)
-		}
-	}
+func fillDeliveryStatementMonth(book *excelize.File, sheet, customer string, month time.Time, data *statementMonth, styles map[string]int, width float64) error {
+	maxNotes := len(data.columns)
 	if maxNotes > 16382 {
 		return domainError(ValidationFailed, "送货单数量超出Excel列数限制", "dailyTotalMode")
 	}
@@ -147,12 +133,7 @@ func fillDeliveryStatementMonth(book *excelize.File, sheet, customer string, mon
 	if err := book.SetRowHeight(sheet, 2, 15.75); err != nil {
 		return err
 	}
-	dayNumbers := make([]int, 0, len(days))
-	for day := range days {
-		dayNumbers = append(dayNumbers, day)
-	}
-	sort.Ints(dayNumbers)
-	grand := decimal.Zero
+	dayNumbers := data.days
 	for index, day := range dayNumbers {
 		row := index + 3
 		dateStyle, amountStyle, subtotalStyle := styles["A4"], styles["B4"], styles["E4"]
@@ -167,23 +148,14 @@ func fillDeliveryStatementMonth(book *excelize.File, sheet, customer string, mon
 			serial-- // Excel reserves serial 60 for its fictitious 1900-02-29.
 		}
 		put(1, row, serial, dateStyle)
-		ids := make([]uint, 0, len(days[day]))
-		for id := range days[day] {
-			ids = append(ids, id)
-		}
-		sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
-		subtotal := decimal.Zero
-		for i := range maxNotes {
-			if i < len(ids) {
-				amount := days[day][ids[i]]
+		for i, column := range data.columns {
+			if amount, exists := data.amounts[day][column.Key]; exists {
 				put(i+2, row, amount, amountStyle)
-				subtotal = subtotal.Add(amount)
 			} else {
 				put(i+2, row, "", amountStyle)
 			}
 		}
-		put(lastCol, row, subtotal, subtotalStyle)
-		grand = grand.Add(subtotal)
+		put(lastCol, row, data.dayTotals[day], subtotalStyle)
 	}
 	totalRow := len(dayNumbers) + 3
 	if err := book.SetRowHeight(sheet, totalRow, 15.75); err != nil {
@@ -193,7 +165,7 @@ func fillDeliveryStatementMonth(book *excelize.File, sheet, customer string, mon
 		put(col, totalRow, "", styles["A10"])
 	}
 	put(1, totalRow, "合计", styles["A10"])
-	put(lastCol, totalRow, grand, styles["E10"])
+	put(lastCol, totalRow, data.total, styles["E10"])
 	if lastCol > 2 {
 		end, _ := excelize.CoordinatesToCellName(lastCol-1, totalRow)
 		start, _ := excelize.CoordinatesToCellName(1, totalRow)

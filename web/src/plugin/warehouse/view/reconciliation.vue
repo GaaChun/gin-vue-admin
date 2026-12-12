@@ -17,6 +17,10 @@
       <div class="column-tools"><span>已选 {{ columns.length }} 列</span></div>
       <div class="scheme-editor">
         <div class="column-tools"><strong>方案操作</strong><el-button link :loading="schemesLoading" @click="refreshSchemes">刷新</el-button></div>
+        <el-select :model-value="selectedScheme ? idOf(selectedScheme) : ''" clearable filterable placeholder="待选方案" class="sidebar-control" @change="selectScheme">
+          <el-option label="默认方案（原金额算法）" value="" />
+          <el-option v-for="scheme in schemeOptions" :key="idOf(scheme)" :label="scheme.name" :value="idOf(scheme)" />
+        </el-select>
         <el-select v-model="schemeScope" clearable placeholder="个人和共享方案" class="sidebar-control" @change="refreshSchemes">
           <el-option label="个人方案" value="personal" />
           <el-option label="共享方案" value="shared" />
@@ -53,6 +57,7 @@
             <template v-for="group in reportFilterGroups" :key="group.key">
               <el-form-item v-for="field in group.fields" v-show="group.key === 'basic' || moreReportFiltersOpen" :key="field.key" :label="field.label">
                 <el-select v-if="field.key === 'schemeId'" :model-value="selectedScheme ? idOf(selectedScheme) : ''" clearable filterable :loading="schemesLoading" placeholder="默认列（未命名方案）" @change="selectScheme">
+                  <el-option label="默认方案（原金额算法）" value="" />
                   <el-option v-for="scheme in schemeOptions" :key="idOf(scheme)" :label="scheme.name" :value="idOf(scheme)"><span>{{ scheme.name }}</span><small class="scheme-scope">{{ scheme.scope === 'shared' ? '共享' : '个人' }}</small></el-option>
                   <template #footer><el-pagination v-if="schemeTotal > 20" small layout="prev, pager, next" :total="schemeTotal" :page-size="20" :current-page="schemePage" @current-change="changeSchemePage" /><span v-else class="report-hint">方案只应用列设置</span></template>
                 </el-select>
@@ -143,7 +148,7 @@
             <template #default="{ row }">
               <el-tooltip v-if="row.values[column.id] == null && row.unavailable?.[column.id]" :content="row.unavailable[column.id]" placement="top"><span class="unavailable">—</span></el-tooltip>
               <el-button v-else-if="column.id === 'noteNumber' && row.noteId" link type="primary" @click="openDelivery(row.noteId)">{{ row.values[column.id] ?? '—' }}</el-button>
-              <span v-else>{{ row.values[column.id] ?? '—' }}</span>
+              <span v-else>{{ column.kind === 'metric' ? trimDecimal(row.values[column.id] ?? '—') : row.values[column.id] ?? '—' }}</span>
               <small v-if="column.id === 'baseQuantity' && row.baseUnits?.length" class="base-unit">{{ row.baseUnits.map((item) => `${item.unitName} #${item.unitId}`).join('、') }}</small>
             </template>
           </el-table-column>
@@ -226,6 +231,7 @@ import ReportPrintView from '../components/report-print-view.vue'
 import { useTableWidths } from '../use-table-widths'
 import { DISPLAY_SETTING_KEY, RECONCILIATION_FILTER_FIELDS, getDefaultDateRange, normalizeDisplaySettings } from '../delivery-display'
 import { dateShortcuts, previousAndCurrentMonth } from '../date-shortcuts'
+import { trimDecimal } from '../delivery-input'
 
 defineOptions({ name: 'WarehouseReconciliation' })
 const { rowClassName, toggleRow } = useToggleTableRow()
@@ -323,6 +329,8 @@ function onHeaderDragEnd(newWidth, oldWidth, column) {
   headerDragEnd(tableWidthKey, newWidth, oldWidth, column)
 }
 function columnWidth(column) {
+  if (column.id === 'amountFloorHalf') return 230
+  if (['amountXinhuiDengjiaosha', 'amountXinhuiDengjiaoshaInclusive'].includes(column.id)) return 190
   if (column.kind === 'metric') return column.id === 'baseQuantity' ? 150 : 125
   if (['deliveryDay', 'deliveryMonth', 'createdAt', 'reviewedAt'].includes(column.id)) return 155
   if (column.id === 'noteNumber') return 180
@@ -333,9 +341,7 @@ function tableSummary({ columns }) {
   return columns.map((column, index) => {
     if (index === 0) return '合计'
     const id = column.property
-    if (id === 'amount') return projection.value.summary.amount ?? '—'
-    if (id === 'quantity') return projection.value.summary.quantity ?? '—'
-    if (id === 'baseQuantity') return projection.value.summary.baseQuantity ?? '—'
+    if (['amount', 'amountFloorHalf', 'amountXinhuiDengjiaosha', 'amountXinhuiDengjiaoshaInclusive', 'quantity', 'baseQuantity'].includes(id)) return trimDecimal(projection.value.summary[id] ?? '—')
     if (id === 'unitPrice') return '—'
     return ''
   })
@@ -656,7 +662,9 @@ const schemeTotal = ref(0)
 const schemeScope = ref('')
 const schemesLoading = ref(false)
 const selectedScheme = ref(null)
-const schemeOptions = computed(() => selectedScheme.value && !schemes.value.some((scheme) => idOf(scheme) === idOf(selectedScheme.value)) ? [selectedScheme.value, ...schemes.value] : schemes.value)
+const schemeOptions = computed(() => {
+  return selectedScheme.value && !schemes.value.some(scheme => idOf(scheme) === idOf(selectedScheme.value)) ? [selectedScheme.value, ...schemes.value] : schemes.value
+})
 const permissions = ref({ create: false, update: false, delete: false, shared: false })
 const owned = computed(() => selectedScheme.value?.ownerId === idOf(user.userInfo))
 const canEditScheme = computed(() => selectedScheme.value && permissions.value.update && (selectedScheme.value.scope === 'shared' ? permissions.value.shared : owned.value))
@@ -679,6 +687,10 @@ async function fetchSchemes() {
 async function refreshSchemes() { schemePage.value = 1; try { await fetchSchemes() } catch (error) { showError(error) } }
 async function changeSchemePage(value) { schemePage.value = value; try { await fetchSchemes() } catch (error) { showError(error) } }
 async function selectScheme(id) {
+  ++requestSequence
+  loading.value = false
+  queryError.value = ''
+  exitFullscreen()
   if (!id) { selectedScheme.value = null; useDefaultColumns(); return }
   const scheme = schemeOptions.value.find((item) => idOf(item) === id)
   if (scheme) await loadScheme(scheme)

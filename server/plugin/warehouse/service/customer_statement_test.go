@@ -200,7 +200,7 @@ func TestCustomerStatementCrossYearAndEmptyDepartmentRetainTextAndLayout(t *test
 	if !reflect.DeepEqual(book.GetSheetList(), []string{"2023-12", "2024-01"}) {
 		t.Fatalf("cross-year sheets=%v", book.GetSheetList())
 	}
-	if got := statementCell(t, book, "2024-01", "B2"); got != "未填写部门" {
+	if got := statementCell(t, book, "2024-01", "B2"); got != "未分部门" {
 		t.Fatalf("empty department lost: %s", got)
 	}
 	if got := statementCell(t, book, "2024-01", "B3"); got != "0.00" {

@@ -66,9 +66,10 @@ func Api(_ context.Context) {
 	utils.RegisterApis(entities...)
 	if err := registerDepartmentPermissions(global.GVA_DB); err != nil {
 		zap.L().Error("追加部门接口权限失败", zap.Error(err))
-	} else if enforcer := apputils.GetCasbin(); enforcer != nil {
+	}
+	if enforcer := apputils.GetCasbin(); enforcer != nil {
 		if err := enforcer.LoadPolicy(); err != nil {
-			zap.L().Error("重新加载部门接口权限失败", zap.Error(err))
+			zap.L().Error("重新加载仓储接口权限失败", zap.Error(err))
 		}
 	}
 }

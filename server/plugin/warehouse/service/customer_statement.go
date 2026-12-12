@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sort"
 	"time"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/plugin/warehouse/model"
@@ -36,91 +35,62 @@ func statementMonths(in req.CustomerStatementInput) (time.Time, time.Time, error
 	return from, to.AddDate(0, 1, 0), nil
 }
 
-// CustomerStatement uses the report's effective-state snapshot and current-name
-// resolution, independently of the page's optional filters, columns or pagination.
-func (s *ReconciliationService) CustomerStatement(ctx context.Context, in req.CustomerStatementInput) ([]byte, error) {
+// customerStatementData resolves the report's effective-state snapshot and
+// current customer name independently of optional page filters and pagination.
+func (s *ReconciliationService) customerStatementData(ctx context.Context, in req.CustomerStatementInput) (string, []*statementMonth, error) {
 	if in.AmountMode != "" && in.AmountMode != "normal" && in.AmountMode != "floorHalf" && in.AmountMode != "xinhuiDengjiaosha" && in.AmountMode != "xinhuiDengjiaoshaInclusive" {
-		return nil, domainError(ValidationFailed, "金额模式必须为normal、floorHalf、xinhuiDengjiaosha或xinhuiDengjiaoshaInclusive", "amountMode")
+		return "", nil, domainError(ValidationFailed, "金额模式必须为normal、floorHalf、xinhuiDengjiaosha或xinhuiDengjiaoshaInclusive", "amountMode")
 	}
 	if in.DailyTotalMode != "" && in.DailyTotalMode != "department" && in.DailyTotalMode != "delivery" {
-		return nil, domainError(ValidationFailed, "单日合计模式必须为department或delivery", "dailyTotalMode")
+		return "", nil, domainError(ValidationFailed, "单日合计模式必须为department或delivery", "dailyTotalMode")
 	}
 	from, until, err := statementMonths(in)
 	if err != nil {
-		return nil, err
+		return "", nil, err
 	}
 	var customer model.Brand
 	err = s.db.WithContext(ctx).Where("id = ? AND is_deleted = ?", in.BrandID, false).First(&customer).Error
 	name := customer.Name
 	if err != nil {
 		if !errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, err
+			return "", nil, err
 		}
 		// Missing/deleted masters fall back to the same historical name as reports.
 		var note model.DeliveryNote
 		if err := s.db.WithContext(ctx).Where("brand_id = ?", in.BrandID).Order("id DESC").First(&note).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return nil, domainError(NotFound, "客户不存在且没有可用的送货记录", "brandId")
+				return "", nil, domainError(NotFound, "客户不存在且没有可用的送货记录", "brandId")
 			}
-			return nil, err
+			return "", nil, err
 		}
 		name = note.BrandNameSnapshot
 	}
 	statuses, _ := reconciliationStatuses(nil)
-	var data []byte
+	var months []*statementMonth
 	err = s.readSnapshot(ctx, statuses, func(lines []ReconciliationLine) error {
 		matched := filterLines(lines, req.ReconciliationFilters{BrandID: &in.BrandID, DeliveredFrom: &from, DeliveredTo: &until, Statuses: statuses})
-		if in.AmountMode == "floorHalf" || in.AmountMode == "xinhuiDengjiaosha" || in.AmountMode == "xinhuiDengjiaoshaInclusive" {
-			// matched contains value copies, so export rounding cannot modify the snapshot.
-			two := decimal.NewFromInt(2)
-			for i := range matched {
-				amount := matched[i].Amount
-				if in.AmountMode == "floorHalf" {
-					matched[i].Amount = amount.Mul(two).Floor().Div(two)
-				} else {
-					whole := amount.Floor()
-					fraction := amount.Sub(whole)
-					if fraction.GreaterThan(decimal.New(8, -1)) || (in.AmountMode == "xinhuiDengjiaoshaInclusive" && fraction.Equal(decimal.New(8, -1))) {
-						whole = whole.Add(decimal.NewFromInt(1))
-					} else if fraction.GreaterThanOrEqual(decimal.New(5, -1)) {
-						whole = whole.Add(decimal.NewFromFloat(0.5))
-					}
-					matched[i].Amount = whole
-				}
-			}
-		}
-		var err error
-		if in.DailyTotalMode == "delivery" {
-			data, err = buildDeliveryCustomerStatement(name, from, until, matched)
-		} else {
-			data, err = buildCustomerStatement(name, from, until, matched)
-		}
-		return err
+		months = aggregateCustomerStatement(from, until, matched, in.AmountMode, in.DailyTotalMode)
+		return nil
 	})
-	return data, err
+	return name, months, err
 }
 
-type statementMonth struct {
-	departments map[string]bool
-	amounts     map[int]map[string]decimal.Decimal
+func (s *ReconciliationService) CustomerStatement(ctx context.Context, in req.CustomerStatementInput) ([]byte, error) {
+	name, months, err := s.customerStatementData(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	if in.DailyTotalMode == "delivery" {
+		return buildDeliveryStatementWorkbook(name, months)
+	}
+	return buildStatementWorkbook(name, months)
 }
 
 func buildCustomerStatement(customer string, from, until time.Time, lines []ReconciliationLine) ([]byte, error) {
-	months := map[string]*statementMonth{}
-	for _, line := range lines {
-		day := line.DeliveredAt.In(statementZone)
-		key := day.Format("2006-01")
-		month := months[key]
-		if month == nil {
-			month = &statementMonth{departments: map[string]bool{}, amounts: map[int]map[string]decimal.Decimal{}}
-			months[key] = month
-		}
-		month.departments[line.Department] = true
-		if month.amounts[day.Day()] == nil {
-			month.amounts[day.Day()] = map[string]decimal.Decimal{}
-		}
-		month.amounts[day.Day()][line.Department] = month.amounts[day.Day()][line.Department].Add(line.Amount)
-	}
+	return buildStatementWorkbook(customer, aggregateCustomerStatement(from, until, lines, "", "department"))
+}
+
+func buildStatementWorkbook(customer string, months []*statementMonth) ([]byte, error) {
 	book, err := excelize.OpenReader(bytes.NewReader(customerStatementTemplate))
 	if err != nil {
 		return nil, err
@@ -137,7 +107,8 @@ func buildCustomerStatement(customer string, from, until time.Time, lines []Reco
 	if err != nil {
 		return nil, err
 	}
-	for month := from; month.Before(until); month = month.AddDate(0, 1, 0) {
+	for _, data := range months {
+		month := data.month
 		sheet := month.Format("2006-01")
 		index, err := book.NewSheet(sheet)
 		if err != nil {
@@ -146,7 +117,7 @@ func buildCustomerStatement(customer string, from, until time.Time, lines []Reco
 		if err := book.CopySheet(sourceIndex, index); err != nil {
 			return nil, err
 		}
-		if err := fillStatementMonth(book, sheet, customer, month, months[sheet]); err != nil {
+		if err := fillStatementMonth(book, sheet, customer, month, data); err != nil {
 			return nil, err
 		}
 	}
@@ -197,13 +168,7 @@ func fillStatementMonth(book *excelize.File, sheet, customer string, month time.
 		}
 		heights[row] = height
 	}
-	departments := []string{}
-	if data != nil {
-		for department := range data.departments {
-			departments = append(departments, department)
-		}
-	}
-	sort.Strings(departments)
+	departments := data.columns
 	if len(departments) > 16382 {
 		return domainError(ValidationFailed, "部门数量超出Excel列数限制", "department")
 	}
@@ -276,10 +241,7 @@ func fillStatementMonth(book *excelize.File, sheet, customer string, month time.
 		if col == lastCol {
 			label = "合计"
 		} else if col > 1 {
-			label = departments[col-2]
-			if label == "" {
-				label = "未填写部门"
-			}
+			label = departments[col-2].Label
 		}
 		put(col, 2, label, styles["A2"])
 	}
@@ -288,8 +250,7 @@ func fillStatementMonth(book *excelize.File, sheet, customer string, month time.
 		return err
 	}
 	days := month.AddDate(0, 1, -1).Day()
-	totals := make([]decimal.Decimal, len(departments))
-	grand := decimal.Zero
+	totals := data.columnTotals
 	displayedDays := 0
 	for day := 1; day <= days; day++ {
 		if data == nil || len(data.amounts[day]) == 0 {
@@ -307,22 +268,15 @@ func fillStatementMonth(book *excelize.File, sheet, customer string, month time.
 			return err
 		}
 		put(1, row, time.Date(month.Year(), month.Month(), day, 0, 0, 0, 0, time.UTC), dateStyle)
-		sum := decimal.Zero
 		for i, department := range departments {
-			amount, exists := decimal.Zero, false
-			if data != nil {
-				amount, exists = data.amounts[day][department]
-			}
+			amount, exists := data.amounts[day][department.Key]
 			if exists {
 				put(i+2, row, amount, amountStyle)
 			} else {
 				put(i+2, row, "", amountStyle)
 			}
-			totals[i] = totals[i].Add(amount)
-			sum = sum.Add(amount)
 		}
-		put(lastCol, row, sum, totalStyle)
-		grand = grand.Add(sum)
+		put(lastCol, row, data.dayTotals[day], totalStyle)
 	}
 	for offset, sourceRow := range []int{34, 35} {
 		row := displayedDays + 3 + offset
@@ -347,7 +301,7 @@ func fillStatementMonth(book *excelize.File, sheet, customer string, month time.
 	for i, total := range totals {
 		put(i+2, totalRow, total, styles["B36"])
 	}
-	put(lastCol, totalRow, grand, styles["B36"])
+	put(lastCol, totalRow, data.total, styles["B36"])
 	for row := 38; row > totalRow; row-- {
 		if err := book.RemoveRow(sheet, row); err != nil {
 			return err

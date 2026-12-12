@@ -155,6 +155,44 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
+it('selects rounded amount columns without a dialog and uses them in query, export, print and saved schemes', async () => {
+  const metrics = [
+    { id: 'amountFloorHalf', label: '金额（向下取整至半元）', kind: 'metric' },
+    { id: 'amountXinhuiDengjiaosha', label: '金额（超.8进1）', kind: 'metric' },
+    { id: 'amountXinhuiDengjiaoshaInclusive', label: '金额（满.8进1）', kind: 'metric' }
+  ]
+  mocks.loadReportColumns.mockResolvedValue([...registry, ...metrics])
+  await start()
+  expect(mocks.queryReport.mock.calls[0][0].columns).toEqual(ids)
+  await button('列与方案').trigger('click')
+  const picker = wrapper.findComponent(stubs['el-checkbox-group'])
+  expect(picker.text()).toContain('金额（超.8进1）')
+  const selected = ['deliveryDay', 'amount', ...metrics.map(metric => metric.id)]
+  picker.vm.$emit('update:modelValue', selected)
+  await flushPromises()
+  expect(wrapper.find('.dialog-stub').exists()).toBe(false)
+  mocks.queryReport.mockResolvedValue({
+    list: [{ values: { deliveryDay: '2026-12-01', amount: '10.80', amountFloorHalf: '10.50', amountXinhuiDengjiaosha: '10.50', amountXinhuiDengjiaoshaInclusive: '11.00' } }],
+    columns: selected, total: 1, page: 1, pageSize: 50,
+    summary: { amount: '10.80', amountFloorHalf: '10.50', amountXinhuiDengjiaosha: '10.50', amountXinhuiDengjiaoshaInclusive: '11.00' }, warnings: []
+  })
+  await button('查询').trigger('click')
+  await flushPromises()
+  expect(mocks.queryReport).toHaveBeenLastCalledWith(expect.objectContaining({ columns: selected }))
+  const state = wrapper.vm.$.setupState
+  expect(state.tableSummary({ columns: [{}, ...selected.map(property => ({ property }))] })).toEqual(['合计', '', '10.8', '10.5', '10.5', '11'])
+  await button('导出全部').trigger('click')
+  await flushPromises()
+  expect(mocks.exportReport).toHaveBeenCalledWith(expect.objectContaining({ columns: selected }))
+  await button('打印全部').trigger('click')
+  await flushPromises()
+  expect(mocks.printReport).toHaveBeenCalledWith(expect.objectContaining({ columns: selected }))
+  await state.openScheme('create')
+  state.schemeForm.name = '金额算法对比'
+  await state.saveScheme()
+  expect(mocks.createReportScheme).toHaveBeenCalledWith(expect.objectContaining({ columns: selected }))
+})
+
 it('applies the saved report date default to initial and reset queries without filtering audit dates', async () => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date('2026-10-31T16:30:00Z'))
@@ -266,7 +304,7 @@ it('starts collapsed, keeps one scheme/column panel, defaults both audited state
   expect(wrapper.find('.report-sidebar').exists()).toBe(false)
   expect(wrapper.find('[aria-label="展开报表方案操作面板"]').exists()).toBe(true)
   expect(mocks.queryReport).toHaveBeenCalledWith({ filters: { statuses: defaults }, columns: ids, page: 1, pageSize: 50 })
-  expect(wrapper.find('.table-summary').text()).toBe('合计||24.00|3.0000|—')
+  expect(wrapper.find('.table-summary').text()).toBe('合计||24|3|—')
   expect(wrapper.find('.result-alert').exists()).toBe(false)
   expect(select('已审核、已复审').props('multiple')).not.toBeUndefined()
   expect(select('全部历史部门').text()).toContain('历史停用部门')
@@ -332,7 +370,7 @@ it('previews insertion while held and commits its order only on release for resu
   expect(document.body.querySelector('.report-column-drag-ghost').getAttribute('style')).not.toBe(ghostStyle)
   expect(mocks.queryReport).toHaveBeenCalledTimes(1)
   expect(wrapper.find('.result-alert').exists()).toBe(false)
-  expect(wrapper.find('.table-summary').text()).toBe('合计||24.00|3.0000|—')
+  expect(wrapper.find('.table-summary').text()).toBe('合计||24|3|—')
   await button('导出全部').trigger('click')
   await button('打印全部').trigger('click')
   await flushPromises()
@@ -418,7 +456,7 @@ it('supports keyboard header reordering without changing global summary or selec
   expect(wrapper.findAll('[data-column-id]').map(item => item.attributes('data-column-id'))).toEqual(ids)
   await wrapper.find('[data-column-id="quantity"]').trigger('keydown', { key: 'ArrowLeft', altKey: true })
   expect(wrapper.findAll('[data-column-id]').map(item => item.attributes('data-column-id'))).toEqual(['deliveryDay', 'quantity', 'noteNumber', 'unitPrice', 'amount'])
-  expect(wrapper.find('.table-summary').text()).toBe('合计||24.00|3.0000|—')
+  expect(wrapper.find('.table-summary').text()).toBe('合计||24|3|—')
 })
 
 it('loads a scheme from search without changing filters and respects mutation permissions', async () => {

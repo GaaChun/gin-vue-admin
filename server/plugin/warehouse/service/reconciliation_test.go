@@ -153,3 +153,52 @@ func rowByUnit(rows []ReportRow, name string) ReportRow {
 	}
 	return ReportRow{}
 }
+
+func TestReconciliationAmountMetricsRoundDetailsAndSummarizeBeforePaging(t *testing.T) {
+	columns := []string{"noteNumber", "amount", "amountFloorHalf", "amountXinhuiDengjiaosha", "amountXinhuiDengjiaoshaInclusive"}
+	lines := []ReconciliationLine{}
+	for i, amount := range []string{"0.49", "0.49", "0.80", "0.81"} {
+		item := line("件", 1, "1", amount, amount, "1")
+		item.NoteNumber = "A"
+		if i > 1 {
+			item.NoteNumber = "B"
+		}
+		lines = append(lines, item)
+	}
+	query := req.ReconciliationQuery{Columns: columns}
+	query.SortBy, query.SortOrder = "amountXinhuiDengjiaoshaInclusive", "desc"
+	query.Page, query.PageSize = 1, 1
+	page, err := BuildProjection(lines, query, true)
+	if err != nil || page.Total != 2 || len(page.List) != 1 {
+		t.Fatalf("page=%+v err=%v", page, err)
+	}
+	for id, want := range map[string]string{"amount": "1.61", "amountFloorHalf": "1.00", "amountXinhuiDengjiaosha": "1.50", "amountXinhuiDengjiaoshaInclusive": "2.00"} {
+		if got := value(page.List[0], id); got != want {
+			t.Fatalf("%s=%s want=%s", id, got, want)
+		}
+	}
+	encoded, err := json.Marshal(page.Summary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var totals map[string]string
+	if err := json.Unmarshal(encoded, &totals); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]string{"amount": "2.59", "amountFloorHalf": "1.00", "amountXinhuiDengjiaosha": "1.50", "amountXinhuiDengjiaoshaInclusive": "2.00"} {
+		if totals[id] != want {
+			t.Fatalf("summary %s=%s want=%s", id, totals[id], want)
+		}
+	}
+	full, err := BuildProjection(lines, query, false)
+	if err != nil || len(full.List) != 2 || value(full.List[1], "amountFloorHalf") != "0.00" {
+		t.Fatalf("full=%+v err=%v", full, err)
+	}
+	if len(ReportSummaryLines(full.Summary)) != 4 {
+		t.Fatalf("summary lines=%v", ReportSummaryLines(full.Summary))
+	}
+	plain, err := BuildProjection(lines, req.ReconciliationQuery{Columns: []string{"amount"}}, false)
+	if err != nil || plain.Summary.AmountFloorHalf != nil || plain.Summary.AmountXinhuiDengjiaosha != nil || plain.Summary.AmountXinhuiDengjiaoshaInclusive != nil {
+		t.Fatalf("unselected metrics leaked: %+v err=%v", plain.Summary, err)
+	}
+}
