@@ -196,13 +196,13 @@ qiniu:
 
 # minio oss configuration
 minio:
-    endpoint: yourEndpoint
-    access-key-id: yourAccessKeyId
-    access-key-secret: yourAccessKeySecret
-    bucket-name: yourBucketName
+    endpoint: "10.0.0.175:9000"
+    access-key-id: "youyirustfs"
+    access-key-secret: "rv4g8ds9DfDR21e1cyBu"
+    bucket-name: "tms-ocr"
     use-ssl: false
     base-path: ""
-    bucket-url: "http://host:9000/yourBucketName"
+    bucket-url: "http://10.0.0.175:9000/tms-ocr"
 
 # aliyun oss configuration
 aliyun-oss:
