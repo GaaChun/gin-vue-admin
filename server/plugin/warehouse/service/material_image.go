@@ -7,7 +7,6 @@ import (
 	"image"
 	_ "image/jpeg"
 	_ "image/png"
-	"mime/multipart"
 	"path/filepath"
 	"strings"
 	"time"
@@ -59,18 +58,7 @@ func NewFrameworkMaterialImageStorage(db *gorm.DB) *FrameworkMaterialImageStorag
 
 func (s *FrameworkMaterialImageStorage) Store(_ context.Context, name string, contents []byte) (MaterialImageFile, error) {
 	if s == nil || s.db == nil || s.oss == nil { return MaterialImageFile{}, errors.New("material image storage is unavailable") }
-	var encoded bytes.Buffer
-	writer := multipart.NewWriter(&encoded)
-	part, err := writer.CreateFormFile("file", name)
-	if err != nil { return MaterialImageFile{}, err }
-	if _, err := part.Write(contents); err != nil { return MaterialImageFile{}, err }
-	if err := writer.Close(); err != nil { return MaterialImageFile{}, err }
-	form, err := multipart.NewReader(&encoded, writer.Boundary()).ReadForm(int64(encoded.Len()))
-	if err != nil { return MaterialImageFile{}, err }
-	defer form.RemoveAll()
-	headers := form.File["file"]
-	if len(headers) != 1 { return MaterialImageFile{}, errors.New("material image form is invalid") }
-	url, key, err := s.oss.UploadFile(headers[0])
+	url, key, err := upload.UploadBytes(s.oss, name, contents)
 	if err != nil { return MaterialImageFile{}, err }
 	record := example.ExaFileUploadAndDownload{Name: name, Url: url, Tag: strings.TrimPrefix(strings.ToLower(filepath.Ext(name)), "."), Key: key}
 	if err := s.db.Create(&record).Error; err != nil {

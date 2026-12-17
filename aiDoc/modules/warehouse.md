@@ -102,3 +102,14 @@
 测试直接断言消费者可见的业务结果：审计与版本、软删除后的编号复用、引用保护、类别/单位约束、十进制计算、编号预占、单据状态与快照、Excel 解析、报表投影及组件交互。纯函数直接测试；数据库边界仅使用能表达回滚语义的窄内存替身。
 
 单元测试不以 SQL 文本、函数调用次数、源码字符串或 mock 回声作为断言，也不连接真实 MySQL、Redis、OSS、浏览器或 HTTP 联调。它不能证明 MySQL 生成列和行锁、真实 OSS、生产授权或浏览器打印布局。
+## ORC训练 / 数据标注
+
+入口为 `web/src/plugin/warehouse/view/ocr-annotation.vue` 和 `components/ocr-editor.vue`。后端沿用 warehouse 的私有路由、JWT、Casbin 和 BusinessModel。启动迁移 `wh_ocr_photos`，首次创建菜单时继承送货单菜单授权，接口逐项参考 list、detail、create、update、export。之后可在角色管理独立调整。绑定另需送货单详情权限。
+
+上传、预览和标注 JSON 均使用 `upload.NewOss()` 及系统配置。MinIO 协议可连接 RustFS，选择 local 时使用 local.store-path。回读由 `upload.ReadableOSS` 提供。切换存储前迁移旧对象并核对键名，系统不会自动迁移。正式环境不要把本机密钥随代码发布。保存用版本条件更新，替换成功后清理旧预览及 JSON。
+
+开发验证可在 server 下运行 `go test ./plugin/warehouse/service -run TestOCR`。配置本机 MinIO 后增加环境变量 `OCR_RUSTFS_TEST=1` 可测试真实上传、读取、导出和清理。前端在 web 下运行 `pnpm exec vitest run --config vitest.warehouse.config.js src/plugin/warehouse/api/ocr.test.js`。
+
+标注列表和编辑器共用菜单路由 `ocrAnnotation`。查询参数 `ocrPhoto` 指定图片 ID，依赖布局的 route-pages 缓存和 registerTabClose 关闭保护。切换时保留框和输入内容，恢复时重新挂载 Annotorious 以避免隐藏容器尺寸异常。绿色表示正在编辑，白色表示其他框。「完成此框」结束本次输入，「保存标注」才会提交整张图片。
+
+标注图片删除遵循 BusinessModel 双标记软删除和操作者审计。保留存储对象，不释放磁盘或桶容量。存量部署首次注册 DELETE /warehouse/ocr/delete 时仅继承同时拥有标注列表和送货单删除权限的角色，以后按角色管理设置执行。

@@ -53,7 +53,7 @@ func migrateWarehouseSchema(db *gorm.DB) error {
 		return err
 	}
 	if err := db.AutoMigrate(
-		new(model.Unit), new(model.Brand), new(model.Category), new(model.Material),
+		new(model.OCRPhoto), new(model.Unit), new(model.Brand), new(model.Category), new(model.Material),
 		new(model.MaterialUnit), new(model.MaterialImage), new(model.DeliveryNote),
 		new(model.DeliveryDetail), new(model.NumberCounter), new(model.NumberReservation),
 		new(model.ReportScheme), new(model.MasterCodeCounter), new(model.Department), new(model.DepartmentImport),

@@ -209,3 +209,23 @@
 `field`、`lineNo`、`currentVersion` 与 `errors` 按错误类型可省略。计划中的 `errorCode` 枚举为：`VALIDATION_FAILED`、`DUPLICATE_VALUE`、`VERSION_CONFLICT`、`STATE_CONFLICT`、`REFERENCE_IN_USE`、`NOT_FOUND`、`FORBIDDEN`、`IMPORT_FAILED`、`NUMBER_EXHAUSTED`。不得向前端暴露数据库原始错误或 SQL。
 
 导出成功时才返回具有正确 MIME 和 `Content-Disposition` 的 xlsx 流；失败仍返回上述标准 JSON，下载工具必须识别 JSON 错误而非保存为 xlsx。
+## ORC训练 / 数据标注
+
+所有端点位于 `/warehouse/ocr`。浏览器批量选择 JPEG、PNG、WebP，逐张校正方向、压缩后上传。框坐标基于实际存储的干净 JPEG，原点为左上角，单位为像素。支持手填或利用原 delivery/list 和 delivery/detail 选择历史明细。绑定后按名称、数量、单价顺序自动推进，允许一图多单和同一明细文字纠正，不改账务数据。
+
+| 方法及路径 | 请求和响应 |
+| --- | --- |
+| GET list | page、pageSize、keyword，返回分页、canExport，每行含 ID、name、width、height、size、count、version |
+| GET detail | id，返回图片元数据和 boxes，空框时可省略 boxes |
+| POST upload | multipart 的 file 为 JPEG，长边至多 2560 像素、至多 2 MiB，返回图片元数据 |
+| GET image | id，preview=true 读取带框预览。成功返回 JPEG |
+| PUT save | id、version、boxes。每框包含 x、y、width、height、text、field。field 可为 name、quantity、unitPrice、custom。非自定义框可同时附 noteId、detailId。空数组清空，每张最多 300 框。返回新版本 |
+| GET export | 省略 ids 导出所有已标注图片，独立于列表分页及查询。可传逗号分隔的至多 100 个图片 ID。成功流式返回一个 ZIP |
+
+导出包中 images 为干净整图，annotations 为 W3C Web Annotation 数组，bindings 为标注及送货单明细引用，crops 为无损 PNG 切图。rec_gt.txt 使用相对路径、制表符、文本，每行对应一个框。训练时以解压目录为 data_dir，按原图 ID 划分训练和验证集。预览图不参与训练。浏览器支持文件写入 API 时直接写入磁盘，同源旧浏览器使用系统登录 Cookie，跨域旧浏览器回退到项目 Blob 下载。
+
+### 图片列表管理
+
+GET list 另返回 canUpload、canDelete。列表行通过 createdByName、updatedByName 显示用户昵称，缺失时使用 createdBy、updatedBy 编号。时间字段沿用框架 CreatedAt、UpdatedAt。批量上传逐张压缩并调用 POST upload，成功项不重复提交。
+
+DELETE delete 的 JSON 请求体为 `{"items":[{"id":12,"version":2}]}`。单张和批量共用端点，1 到 100 项，不允许重复 ID。前端仅选当前页。版本冲突或缺失时整批回滚。成功后已删除记录退出列表、详情、图片读取和导出，关联送货单保持原状。

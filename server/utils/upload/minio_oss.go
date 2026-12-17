@@ -9,6 +9,7 @@ import (
 	"mime/multipart"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
@@ -18,6 +19,8 @@ import (
 	"go.uber.org/zap"
 )
 
+var minioMu sync.Mutex
+
 var MinioClient *Minio // 优化性能，但是不支持动态配置
 
 type Minio struct {
@@ -26,6 +29,8 @@ type Minio struct {
 }
 
 func GetMinio(endpoint, accessKeyID, secretAccessKey, bucketName string, useSSL bool) (*Minio, error) {
+	minioMu.Lock()
+	defer minioMu.Unlock()
 	if MinioClient != nil {
 		return MinioClient, nil
 	}
@@ -88,7 +93,7 @@ func (m *Minio) UploadFile(file *multipart.FileHeader) (filePathres, key string,
 	defer cancel()
 
 	// Upload the file with PutObject   大文件自动切换为分片上传
-	info, err := m.Client.PutObject(ctx, global.GVA_CONFIG.Minio.BucketName, filePathres, &filecontent, file.Size, minio.PutObjectOptions{ContentType: contentType})
+	info, err := m.Client.PutObject(ctx, m.bucket, filePathres, &filecontent, file.Size, minio.PutObjectOptions{ContentType: contentType})
 	if err != nil {
 		global.GVA_LOG.Error("上传文件到minio失败", zap.Any("err", err.Error()))
 		return "", "", errors.New("上传文件到minio失败, err:" + err.Error())

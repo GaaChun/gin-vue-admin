@@ -63,6 +63,12 @@ func Api(_ context.Context) {
 			api("GET", prefix+"/export", "导出"+resource.label),
 		)
 	}
+	for _, a := range ocrActions {
+		entities = append(entities, api(a.method, "/warehouse/ocr/"+a.action, a.label))
+	}
+	if err := seedOCRDelete(global.GVA_DB); err != nil {
+		zap.L().Error("初始化标注删除权限失败", zap.Error(err))
+	}
 	utils.RegisterApis(entities...)
 	if err := registerDepartmentPermissions(global.GVA_DB); err != nil {
 		zap.L().Error("追加部门接口权限失败", zap.Error(err))

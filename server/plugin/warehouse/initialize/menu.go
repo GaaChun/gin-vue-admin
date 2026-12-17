@@ -6,6 +6,7 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
 	model "github.com/flipped-aurora/gin-vue-admin/server/model/system"
 	"github.com/flipped-aurora/gin-vue-admin/server/plugin/plugin-tool/utils"
+	apputils "github.com/flipped-aurora/gin-vue-admin/server/utils"
 	"go.uber.org/zap"
 	"gorm.io/gorm"
 )
@@ -37,6 +38,26 @@ func Menu(_ context.Context) {
 		menu("warehouseReports", "warehouseReports", "view/routerHolder.vue", "报表管理", 3),
 		menu("warehouseReconciliation", "reconciliation", "plugin/warehouse/view/reconciliation.vue", "对账表", 1),
 	)
+	var count int64
+	if err := global.GVA_DB.Model(&model.SysBaseMenu{}).Where("name = ?", "ocrAnnotation").Count(&count).Error; err != nil {
+		zap.L().Error("查询标注菜单失败", zap.Error(err))
+		return
+	}
+	utils.RegisterMenus(
+		menu("orcTraining", "orcTraining", "view/routerHolder.vue", "ORC训练", 4),
+		menu("ocrAnnotation", "annotation", "plugin/warehouse/view/ocr-annotation.vue", "数据标注", 1),
+	)
+	if count == 0 {
+		if err := seedOCR(global.GVA_DB); err != nil {
+			zap.L().Error("初始化标注权限失败", zap.Error(err))
+			return
+		}
+		if enforcer := apputils.GetCasbin(); enforcer != nil {
+			if err := enforcer.LoadPolicy(); err != nil {
+				zap.L().Error("加载标注权限失败", zap.Error(err))
+			}
+		}
+	}
 }
 
 // RegisterMenus only creates missing records; reconcile this independent page on

@@ -11,6 +11,15 @@ var Router = new(router)
 type router struct{}
 
 func (r *router) Init(group *gin.RouterGroup) {
+	ocr := group.Group("/ocr")
+	photo := api.DefaultOCRAPI()
+	ocr.GET("/list", photo.List)
+	ocr.GET("/detail", photo.Detail)
+	ocr.GET("/image", photo.Image)
+	ocr.GET("/export", photo.Export)
+	ocr.POST("/upload", photo.Upload)
+	ocr.PUT("/save", photo.Save)
+	ocr.DELETE("/delete", photo.Delete)
 	master := group.Group("/master")
 	handler := api.DefaultMasterAPI()
 	units := master.Group("/units")

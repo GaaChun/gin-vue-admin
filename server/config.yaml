@@ -106,13 +106,13 @@ mcp:
     url_prefix: ""
     separate: false
 minio:
-    endpoint: yourEndpoint
-    access-key-id: yourAccessKeyId
-    access-key-secret: yourAccessKeySecret
-    bucket-name: yourBucketName
+    endpoint: "127.0.0.1:9000"
+    access-key-id: "rustfs"
+    access-key-secret: "123456"
+    bucket-name: "tms-ocr"
     use-ssl: false
     base-path: ""
-    bucket-url: http://host:9000/yourBucketName
+    bucket-url: "http://127.0.0.1:9000/tms-ocr"
 mongo:
     coll: ""
     options: ""
@@ -235,7 +235,7 @@ sqlite:
     log-zap: false
 system:
     db-type: mysql
-    oss-type: local
+    oss-type: minio
     router-prefix: ""
     addr: 8888
     iplimit-count: 15000

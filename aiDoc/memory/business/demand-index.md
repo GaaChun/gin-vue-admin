@@ -7,4 +7,6 @@
 
 ## Done
 
+- [ORC训练与数据标注](done/ocr-annotation.md) · 分标签页标注、批量上传与删除、审计信息、统一 OSS、整包导出。
+
 - [浏览器安装 PWA 应用](done/pwa-installation.md)：应用清单、桌面图标、生产环境 Service Worker；不缓存业务数据。
